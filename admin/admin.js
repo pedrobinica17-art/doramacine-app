@@ -1,5 +1,25 @@
 (() => {
   const toastEl = document.getElementById("toast");
+  const loginOverlay = document.getElementById("admin-login-overlay");
+  const loginForm = document.getElementById("admin-login-form");
+  const loginError = document.getElementById("admin-login-error");
+
+  function getAdminToken() {
+    return localStorage.getItem("doramacine_admin_token") || "";
+  }
+
+  async function adminFetch(url, options = {}) {
+    const headers = Object.assign({}, options.headers || {}, {
+      "X-Admin-Token": getAdminToken()
+    });
+    const res = await fetch(url, Object.assign({}, options, { headers }));
+    if (res.status === 401) {
+      localStorage.removeItem("doramacine_admin_token");
+      loginOverlay.classList.remove("hidden");
+      throw new Error("Não autorizado");
+    }
+    return res;
+  }
 
   function showToast(msg) {
     toastEl.textContent = msg;
@@ -25,7 +45,7 @@
 
   async function loadSmtpConfig() {
     try {
-      const res = await fetch("/api/smtp-config");
+      const res = await adminFetch("/api/smtp-config");
       const data = await res.json();
       const c = data.config || {};
       document.getElementById("s-public-url").value = c.public_url || window.location.origin;
@@ -41,7 +61,7 @@
   async function loadDashboard() {
     const [catalog, usersRes] = await Promise.all([
       ensureSeededCatalog(),
-      fetch("/api/users").then((r) => r.json())
+      adminFetch("/api/users").then((r) => r.json())
     ]);
     const users = usersRes.users || [];
 
@@ -70,7 +90,7 @@
     catBody.querySelectorAll("[data-del-item]").forEach((btn) => {
       btn.onclick = async () => {
         const id = btn.dataset.delItem;
-        await fetch(`/api/catalog/${encodeURIComponent(id)}`, { method: "DELETE" });
+        await adminFetch(`/api/catalog/${encodeURIComponent(id)}`, { method: "DELETE" });
         showToast("Título removido do catálogo");
         loadDashboard();
       };
@@ -78,23 +98,33 @@
 
     const publicBase = (document.getElementById("s-public-url").value || window.location.origin).replace(/\/$/, "");
     const usrBody = document.getElementById("users-table-body");
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
     usrBody.innerHTML = users
-      .map(
-        (u) => `
+      .map((u) => {
+        let daysText = "-";
+        if (u.expires_at) {
+          const exp = new Date(u.expires_at + "T00:00:00");
+          const diffDays = Math.ceil((exp - today) / (1000 * 60 * 60 * 24));
+          daysText = diffDays >= 0 ? `Restam ${diffDays} dia(s) (até ${u.expires_at})` : `Vencido há ${Math.abs(diffDays)} dia(s)`;
+        }
+        return `
       <tr>
         <td><strong>${u.name}</strong><br><small style="color:var(--text-muted)">${u.email}</small></td>
-        <td>${u.plan}<br><small style="color:var(--text-muted)">Até ${u.expires_at || "-"}</small></td>
+        <td>${u.plan}<br><small style="color:var(--text-muted)">${daysText}</small></td>
         <td><code>${u.access_code || "-"}</code></td>
         <td><span class="status-pill status-${u.status}">${u.status === "ativo" ? "Ativo" : "Bloqueado"}</span></td>
         <td style="display:flex;gap:6px;flex-wrap:wrap;">
           <button class="btn btn-primary btn-sm" data-copy-invite="${u.email}|${u.access_code || ""}">📋 Link</button>
+          <button class="btn btn-secondary btn-sm" data-wa-invite="${u.name}|${u.email}|${u.access_code || ""}|${u.expires_at || ""}">💬 WhatsApp</button>
           <button class="btn btn-secondary btn-sm" data-toggle-user="${u.id}" data-status="${u.status}">
             ${u.status === "ativo" ? "Bloquear" : "Ativar"}
           </button>
           <button class="btn btn-ghost btn-sm" data-del-user="${u.id}">✕</button>
         </td>
-      </tr>`
-      )
+      </tr>`;
+      })
       .join("");
 
     usrBody.querySelectorAll("[data-copy-invite]").forEach((btn) => {
@@ -106,11 +136,20 @@
       };
     });
 
+    usrBody.querySelectorAll("[data-wa-invite]").forEach((btn) => {
+      btn.onclick = () => {
+        const [name, email, code, exp] = btn.dataset.waInvite.split("|");
+        const link = `${publicBase}/index.html?email=${encodeURIComponent(email)}&code=${encodeURIComponent(code)}`;
+        const msg = `Olá, ${name}! Seu acesso ao DoramaCine foi liberado (válido até ${exp}).\n\nAcesse pelo link: ${link}\nE-mail: ${email}\nCódigo: ${code}`;
+        window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
+      };
+    });
+
     usrBody.querySelectorAll("[data-toggle-user]").forEach((btn) => {
       btn.onclick = async () => {
         const id = btn.dataset.toggleUser;
         const nextStatus = btn.dataset.status === "ativo" ? "bloqueado" : "ativo";
-        await fetch(`/api/users/${encodeURIComponent(id)}`, {
+        await adminFetch(`/api/users/${encodeURIComponent(id)}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ status: nextStatus })
@@ -122,7 +161,7 @@
 
     usrBody.querySelectorAll("[data-del-user]").forEach((btn) => {
       btn.onclick = async () => {
-        await fetch(`/api/users/${encodeURIComponent(btn.dataset.delUser)}`, { method: "DELETE" });
+        await adminFetch(`/api/users/${encodeURIComponent(btn.dataset.delUser)}`, { method: "DELETE" });
         showToast("Assinante removido");
         loadDashboard();
       };
@@ -155,7 +194,7 @@
       synopsis: document.getElementById("f-synopsis").value.trim() || "Cadastrado pelo Painel Administrativo."
     };
 
-    const res = await fetch("/api/catalog", {
+    const res = await adminFetch("/api/catalog", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
@@ -174,7 +213,7 @@
       email: document.getElementById("u-email").value.trim(),
       plan: document.getElementById("u-plan").value
     };
-    const res = await fetch("/api/users", {
+    const res = await adminFetch("/api/users", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
@@ -185,7 +224,7 @@
       if (data.email_sent) {
         showToast("Assinante cadastrado e e-mail enviado automaticamente!");
       } else {
-        showToast(`Assinante cadastrado! Código: ${data.user.access_code} (configure o SMTP para envio automático)`);
+        showToast(`Assinante cadastrado! Código: ${data.user.access_code}`);
       }
       loadDashboard();
     }
@@ -200,7 +239,7 @@
       smtp_user: document.getElementById("s-user").value.trim(),
       smtp_password: document.getElementById("s-pass").value.trim()
     };
-    const res = await fetch("/api/smtp-config", {
+    const res = await adminFetch("/api/smtp-config", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
@@ -212,5 +251,35 @@
     }
   };
 
-  loadSmtpConfig().then(loadDashboard);
+  loginForm.onsubmit = async (e) => {
+    e.preventDefault();
+    loginError.classList.add("hidden");
+    const email = document.getElementById("admin-login-email").value.trim();
+    const code = document.getElementById("admin-login-code").value.trim();
+    try {
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, code })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.user?.is_admin || !data.admin_token) {
+        loginError.textContent = data.error || "Apenas o administrador pode acessar esta área.";
+        loginError.classList.remove("hidden");
+        return;
+      }
+      localStorage.setItem("doramacine_admin_token", data.admin_token);
+      loginOverlay.classList.add("hidden");
+      await loadSmtpConfig();
+      await loadDashboard();
+    } catch {
+      loginError.textContent = "Erro ao conectar com o servidor.";
+      loginError.classList.remove("hidden");
+    }
+  };
+
+  if (getAdminToken()) {
+    loginOverlay.classList.add("hidden");
+    loadSmtpConfig().then(loadDashboard).catch(() => {});
+  }
 })();

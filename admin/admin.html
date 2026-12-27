@@ -225,6 +225,26 @@
     </div>
   </main>
 
+  <div class="modal-backdrop" id="admin-login-overlay" style="z-index:500;background:rgba(5,7,11,0.97);">
+    <div style="width:100%;max-width:400px;background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:32px;box-shadow:var(--shadow-lg);">
+      <div class="logo" style="justify-content:center;margin-bottom:16px;">
+        <span class="logo-icon">▶</span>
+        <span class="logo-text">Dorama<span>Cine</span></span>
+      </div>
+      <h2 style="text-align:center;font-family:'Outfit',sans-serif;font-size:1.35rem;margin-bottom:6px;">Área Restrita — Admin</h2>
+      <p style="text-align:center;color:var(--text-secondary);font-size:0.86rem;margin-bottom:20px;">Entre com o e-mail e senha de administrador.</p>
+      <form id="admin-login-form" style="display:flex;flex-direction:column;gap:12px;">
+        <input type="email" id="admin-login-email" required placeholder="E-mail do Administrador" style="background:var(--bg-elevated);border:1px solid var(--border);color:var(--text-primary);padding:12px 14px;border-radius:8px;font-size:0.95rem;outline:none;" />
+        <input type="password" id="admin-login-code" required placeholder="Senha de Administrador" style="background:var(--bg-elevated);border:1px solid var(--border);color:var(--text-primary);padding:12px 14px;border-radius:8px;font-size:0.95rem;outline:none;" />
+        <div id="admin-login-error" class="hidden" style="color:#f87171;font-size:0.84rem;text-align:center;"></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Entrar no Painel</button>
+      </form>
+      <div style="text-align:center;margin-top:14px;">
+        <a href="../index.html" style="color:var(--text-muted);font-size:0.82rem;text-decoration:none;">← Voltar para a Plataforma</a>
+      </div>
+    </div>
+  </div>
+
   <div class="toast hidden" id="toast"></div>
 
   <script src="../data.js"></script>

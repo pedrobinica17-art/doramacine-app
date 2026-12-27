@@ -41,7 +41,7 @@
         <input type="text" id="search-input" placeholder="Buscar filmes, doramas, séries, gêneros..." autocomplete="off" />
         <button class="clear-search hidden" id="clear-search" title="Limpar busca">✕</button>
       </div>
-      <a href="admin/admin.html" class="btn btn-ghost" style="padding:7px 14px;font-size:0.84rem;text-decoration:none;" title="Abrir Painel Administrativo">⚙️ Admin</a>
+      <a href="admin/admin.html" id="admin-nav-btn" class="btn btn-ghost hidden" style="padding:7px 14px;font-size:0.84rem;text-decoration:none;" title="Abrir Painel Administrativo">⚙️ Admin</a>
       <div class="profile-pill" title="Assinante Conectado">
         <span class="avatar" id="user-avatar">DC</span>
         <span class="profile-name" id="user-display-name">Você</span>
@@ -286,9 +286,6 @@
         <div id="login-error" class="hidden" style="color:#f87171;font-size:0.84rem;text-align:center;"></div>
         <button type="submit" class="btn btn-primary" style="width:100%;margin-top:4px;">Entrar na Plataforma</button>
       </form>
-      <div style="text-align:center;margin-top:16px;">
-        <a href="admin/admin.html" style="color:var(--text-muted);font-size:0.82rem;text-decoration:none;">⚙️ Acessar Painel Administrativo</a>
-      </div>
     </div>
   </div>
 

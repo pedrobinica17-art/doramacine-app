@@ -3,5 +3,5 @@
   "smtp_port": 587,
   "smtp_user": "",
   "smtp_password": "",
-  "public_url": "http://127.0.0.1:8080"
+  "public_url": "https://doramacine-app-1.onrender.com"
 }

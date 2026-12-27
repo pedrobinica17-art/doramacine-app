@@ -17,6 +17,7 @@ DATA_DIR = os.path.join(DIRECTORY, "db")
 CATALOG_FILE = os.path.join(DATA_DIR, "catalog.json")
 USERS_FILE = os.path.join(DATA_DIR, "users.json")
 CONFIG_FILE = os.path.join(DATA_DIR, "smtp_config.json")
+SESSIONS_FILE = os.path.join(DATA_DIR, "admin_sessions.json")
 
 os.makedirs(VIDEOS_DIR, exist_ok=True)
 os.makedirs(DATA_DIR, exist_ok=True)
@@ -38,12 +39,12 @@ def write_json(path, data):
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 
-# Garante usuários iniciais com código de acesso e validade
+# Garante usuário administrador inicial com código de acesso e validade
 read_json(USERS_FILE, [
     {
         "id": "usr-1",
-        "name": "Administrador",
-        "email": "admin@doramacine.local",
+        "name": "Josemi (Admin)",
+        "email": "josemilima23@gmail.com",
         "plan": "Admin",
         "status": "ativo",
         "access_code": "ADMIN123",
@@ -58,6 +59,16 @@ read_json(CONFIG_FILE, {
     "smtp_password": "",
     "public_url": f"http://127.0.0.1:{PORT}"
 })
+
+read_json(SESSIONS_FILE, [])
+
+
+def is_admin_authorized(headers):
+    token = (headers.get("X-Admin-Token") or "").strip()
+    if not token:
+        return False
+    tokens = read_json(SESSIONS_FILE, [])
+    return token in tokens
 
 
 def send_access_email(user_obj, cfg):
@@ -113,6 +124,10 @@ class DoramaCineHandler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         clean_path = self.path.split("?")[0]
 
+        # Bloqueia acesso direto aos arquivos JSON do banco
+        if clean_path.startswith("/db/"):
+            return self.send_json(403, {"error": "Acesso negado"})
+
         if clean_path == "/api/local-videos":
             files = []
             if os.path.isdir(VIDEOS_DIR):
@@ -134,10 +149,14 @@ class DoramaCineHandler(http.server.SimpleHTTPRequestHandler):
             return self.send_json(200, {"items": items})
 
         if clean_path == "/api/users":
+            if not is_admin_authorized(self.headers):
+                return self.send_json(401, {"error": "Acesso restrito ao administrador"})
             users = read_json(USERS_FILE, [])
             return self.send_json(200, {"users": users})
 
         if clean_path == "/api/smtp-config":
+            if not is_admin_authorized(self.headers):
+                return self.send_json(401, {"error": "Acesso restrito ao administrador"})
             cfg = read_json(CONFIG_FILE, {})
             safe_cfg = dict(cfg)
             safe_cfg["has_password"] = bool(cfg.get("smtp_password"))
@@ -160,8 +179,8 @@ class DoramaCineHandler(http.server.SimpleHTTPRequestHandler):
                 return self.send_json(401, {"error": "E-mail não cadastrado na plataforma."})
             if matched.get("status") != "ativo":
                 return self.send_json(403, {"error": "Assinatura bloqueada. Fale com o administrador."})
-            expected_code = matched.get("access_code", "")
-            if expected_code and code != expected_code:
+            expected_code = (matched.get("access_code") or "").strip()
+            if expected_code and code.lower() != expected_code.lower():
                 return self.send_json(401, {"error": "Código/Senha de acesso incorreto."})
             expires_at = matched.get("expires_at")
             if expires_at:
@@ -170,14 +189,25 @@ class DoramaCineHandler(http.server.SimpleHTTPRequestHandler):
                         return self.send_json(403, {"error": f"Assinatura vencida em {expires_at}."})
                 except ValueError:
                     pass
+
+            is_admin = (matched.get("plan") or "").strip().lower() == "admin"
+            admin_token = None
+            if is_admin:
+                admin_token = secrets.token_hex(24)
+                tokens = read_json(SESSIONS_FILE, [])
+                tokens.append(admin_token)
+                write_json(SESSIONS_FILE, tokens[-20:])
+
             return self.send_json(200, {
                 "user": {
                     "id": matched["id"],
                     "name": matched["name"],
                     "email": matched["email"],
                     "plan": matched["plan"],
+                    "is_admin": is_admin,
                     "expires_at": matched.get("expires_at", "")
-                }
+                },
+                "admin_token": admin_token
             })
 
         if clean_path == "/api/catalog/seed":
@@ -188,6 +218,8 @@ class DoramaCineHandler(http.server.SimpleHTTPRequestHandler):
             return self.send_json(200, {"items": read_json(CATALOG_FILE, [])})
 
         if clean_path == "/api/catalog":
+            if not is_admin_authorized(self.headers):
+                return self.send_json(401, {"error": "Acesso restrito ao administrador"})
             item = self.read_body_json()
             items = read_json(CATALOG_FILE, [])
             if not item.get("id"):
@@ -197,6 +229,8 @@ class DoramaCineHandler(http.server.SimpleHTTPRequestHandler):
             return self.send_json(201, {"item": item, "total": len(items)})
 
         if clean_path == "/api/users":
+            if not is_admin_authorized(self.headers):
+                return self.send_json(401, {"error": "Acesso restrito ao administrador"})
             user = self.read_body_json()
             users = read_json(USERS_FILE, [])
             days = 365 if "anual" in (user.get("plan") or "").lower() else 30
@@ -228,6 +262,8 @@ class DoramaCineHandler(http.server.SimpleHTTPRequestHandler):
             })
 
         if clean_path == "/api/smtp-config":
+            if not is_admin_authorized(self.headers):
+                return self.send_json(401, {"error": "Acesso restrito ao administrador"})
             body = self.read_body_json()
             cfg = read_json(CONFIG_FILE, {})
             cfg["smtp_host"] = body.get("smtp_host", cfg.get("smtp_host", "smtp.gmail.com"))
@@ -243,6 +279,8 @@ class DoramaCineHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_PATCH(self):
         if self.path.startswith("/api/users/"):
+            if not is_admin_authorized(self.headers):
+                return self.send_json(401, {"error": "Acesso restrito ao administrador"})
             uid = self.path.split("/api/users/")[-1]
             body = self.read_body_json()
             users = read_json(USERS_FILE, [])
@@ -256,6 +294,8 @@ class DoramaCineHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_DELETE(self):
         if self.path.startswith("/api/catalog/"):
+            if not is_admin_authorized(self.headers):
+                return self.send_json(401, {"error": "Acesso restrito ao administrador"})
             item_id = unquote(self.path.split("/api/catalog/")[-1])
             items = read_json(CATALOG_FILE, [])
             new_items = [i for i in items if i.get("id") != item_id]
@@ -263,6 +303,8 @@ class DoramaCineHandler(http.server.SimpleHTTPRequestHandler):
             return self.send_json(200, {"deleted": item_id, "total": len(new_items)})
 
         if self.path.startswith("/api/users/"):
+            if not is_admin_authorized(self.headers):
+                return self.send_json(401, {"error": "Acesso restrito ao administrador"})
             uid = unquote(self.path.split("/api/users/")[-1])
             users = read_json(USERS_FILE, [])
             new_users = [u for u in users if u.get("id") != uid]

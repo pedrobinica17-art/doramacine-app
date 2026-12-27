@@ -1,23 +1,20 @@
 [
   {
     "id": "usr-1",
-    "name": "Administrador",
-    "email": "admin@doramacine.local",
-    "plan": "Admin",
-    "status": "ativo"
-  },
-  {
-    "id": "usr-2",
-    "name": "Cliente Teste",
-    "email": "cliente@exemplo.com",
-    "plan": "Mensal 4K",
-    "status": "ativo"
-  },
-  {
-    "name": "josemi",
+    "name": "Josemi (Admin)",
     "email": "josemilima23@gmail.com",
+    "plan": "Admin",
+    "status": "ativo",
+    "access_code": "ADMIN123",
+    "expires_at": "2030-12-31"
+  },
+  {
+    "id": "usr-43a898",
+    "name": "josemi",
+    "email": "josemilima19@bol.com.br",
     "plan": "Mensal 4K",
     "status": "ativo",
-    "id": "usr-c953f3"
+    "access_code": "E7DDC3",
+    "expires_at": "2027-01-26"
   }
 ]

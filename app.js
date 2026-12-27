@@ -136,6 +136,7 @@
     loginError: document.getElementById("login-error"),
     userAvatar: document.getElementById("user-avatar"),
     userDisplayName: document.getElementById("user-display-name"),
+    adminNavBtn: document.getElementById("admin-nav-btn"),
     logoutBtn: document.getElementById("logout-btn"),
     toast: document.getElementById("toast")
   };
@@ -874,8 +875,14 @@
         email: data.user.email,
         code,
         name: data.user.name,
-        plan: data.user.plan
+        plan: data.user.plan,
+        is_admin: Boolean(data.user.is_admin)
       }));
+      if (data.admin_token) {
+        localStorage.setItem("doramacine_admin_token", data.admin_token);
+      } else {
+        localStorage.removeItem("doramacine_admin_token");
+      }
       applyAuthenticatedUser(data.user);
       return true;
     } catch {
@@ -890,6 +897,9 @@
     els.userDisplayName.textContent = user.name.split(" ")[0];
     els.userAvatar.textContent = user.name.slice(0, 2).toUpperCase();
     els.logoutBtn.classList.remove("hidden");
+    if (els.adminNavBtn) {
+      els.adminNavBtn.classList.toggle("hidden", !user.is_admin);
+    }
   }
 
   async function initAuth() {
@@ -900,8 +910,10 @@
 
     els.logoutBtn.onclick = () => {
       localStorage.removeItem("doramacine_session");
+      localStorage.removeItem("doramacine_admin_token");
       els.userDisplayName.textContent = "Você";
       els.logoutBtn.classList.add("hidden");
+      if (els.adminNavBtn) els.adminNavBtn.classList.add("hidden");
       els.loginOverlay.classList.remove("hidden");
     };
 

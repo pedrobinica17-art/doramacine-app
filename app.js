@@ -1,5 +1,7 @@
 (() => {
   const BASE_CATALOG = window.MEDIA_CATALOG || [];
+  const CLIENT_TOKEN_KEY = "topcine_client_token";
+  const CLIENT_USER_KEY = "topcine_client_user";
   let adminCatalog = [];
 
   function getCatalog() {
@@ -8,8 +10,13 @@
   }
 
   async function loadAdminCatalog() {
+    const token = sessionStorage.getItem(CLIENT_TOKEN_KEY) || "";
+    if (!token) return;
     try {
-      const res = await fetch("/api/catalog", { cache: "no-store" });
+      const res = await fetch("/api/catalog", {
+        cache: "no-store",
+        headers: { Authorization: "Bearer " + token }
+      });
       if (!res.ok) return;
       const data = await res.json();
       if (Array.isArray(data.items)) {
@@ -870,7 +877,85 @@
     });
   }
 
-  // Inicialização
+  // Inicialização com bloqueio por Login + Código (sem entrada automática)
+  async function initClientGate() {
+    const screen = document.getElementById("client-login-screen");
+    const form = document.getElementById("client-login-form");
+    const userInput = document.getElementById("client-login-user");
+    const codeInput = document.getElementById("client-login-code");
+    const errEl = document.getElementById("client-login-error");
+    const profileName = document.getElementById("client-profile-name");
+    const logoutBtn = document.getElementById("client-logout-btn");
+
+    const unlock = (username) => {
+      if (profileName && username) profileName.textContent = username;
+      screen?.classList.add("hidden");
+      loadAdminCatalog();
+    };
+
+    const lock = () => {
+      sessionStorage.removeItem(CLIENT_TOKEN_KEY);
+      sessionStorage.removeItem(CLIENT_USER_KEY);
+      if (userInput) userInput.value = "";
+      if (codeInput) codeInput.value = "";
+      screen?.classList.remove("hidden");
+    };
+
+    if (logoutBtn) {
+      logoutBtn.onclick = () => {
+        lock();
+      };
+    }
+
+    const existingToken = sessionStorage.getItem(CLIENT_TOKEN_KEY) || "";
+    if (existingToken) {
+      try {
+        const res = await fetch("/api/client/verify", {
+          headers: { Authorization: "Bearer " + existingToken }
+        });
+        if (res.ok) {
+          unlock(sessionStorage.getItem(CLIENT_USER_KEY) || "Cliente");
+          return;
+        }
+      } catch {
+        // Segue para tela de login manual
+      }
+      lock();
+    }
+
+    if (form) {
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        errEl?.classList.add("hidden");
+        const username = userInput.value.trim();
+        const code = codeInput.value.trim();
+        try {
+          const res = await fetch("/api/client/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username, code })
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            if (errEl) {
+              errEl.textContent = data.error || "Login ou código inválido.";
+              errEl.classList.remove("hidden");
+            }
+            return;
+          }
+          sessionStorage.setItem(CLIENT_TOKEN_KEY, data.token);
+          sessionStorage.setItem(CLIENT_USER_KEY, data.username);
+          unlock(data.username);
+        } catch {
+          if (errEl) {
+            errEl.textContent = "Erro de conexão com o servidor.";
+            errEl.classList.remove("hidden");
+          }
+        }
+      });
+    }
+  }
+
   function init() {
     saveWatchlist();
     renderGenreChips();
@@ -878,7 +963,7 @@
     resetHeroTimer();
     bindEvents();
     renderAll();
-    loadAdminCatalog();
+    initClientGate();
 
     // Sincronizar barra inferior mobile
     document.querySelectorAll(".mobile-nav-btn[data-category]").forEach((btn) => {

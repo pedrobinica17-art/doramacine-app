@@ -17,6 +17,7 @@ PORT = int(os.environ.get("PORT", 8080))
 HOST = "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1"
 DIRECTORY = os.path.dirname(os.path.abspath(__file__))
 CATALOG_FILE = os.path.join(DIRECTORY, "private_catalog.json")
+CLIENTS_FILE = os.path.join(DIRECTORY, "private_clients.json")
 CATALOG_LOCK = threading.Lock()
 
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "topcine2026")
@@ -87,6 +88,45 @@ def save_private_catalog(items):
             json.dump(items, f, ensure_ascii=False, indent=2)
 
 
+def load_clients():
+    with CATALOG_LOCK:
+        if not os.path.exists(CLIENTS_FILE):
+            return []
+        try:
+            with open(CLIENTS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                return data if isinstance(data, list) else []
+        except Exception:
+            return []
+
+
+def save_clients(clients):
+    with CATALOG_LOCK:
+        with open(CLIENTS_FILE, "w", encoding="utf-8") as f:
+            json.dump(clients, f, ensure_ascii=False, indent=2)
+
+
+def make_client_token(username):
+    exp = str(int(time.time()) + 86400)
+    payload = f"{username}:{exp}"
+    sig = hmac.new(ADMIN_SECRET, payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{username}:{exp}.{sig}"
+
+
+def verify_client_token(token):
+    if not token or "." not in token or ":" not in token:
+        return False
+    payload, sig = token.rsplit(".", 1)
+    username, exp = payload.rsplit(":", 1)
+    if not exp.isdigit() or int(exp) < int(time.time()):
+        return False
+    expected = hmac.new(ADMIN_SECRET, payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig, expected):
+        return False
+    clients = load_clients()
+    return any(c.get("username") == username and c.get("active", True) for c in clients)
+
+
 def make_admin_token():
     exp = str(int(time.time()) + 86400 * 7)
     sig = hmac.new(ADMIN_SECRET, exp.encode("utf-8"), hashlib.sha256).hexdigest()
@@ -144,13 +184,25 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return verify_admin_token(auth[7:].strip())
         return False
 
+    def is_client_authorized(self):
+        if self.is_admin_authorized():
+            return True
+        auth = self.headers.get("Authorization", "")
+        if auth.startswith("Bearer "):
+            return verify_client_token(auth[7:].strip())
+        qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        ct = qs.get("ct", [""])[0]
+        if ct:
+            return verify_client_token(ct)
+        return False
+
     def do_OPTIONS(self):
         self.send_response(204)
         self.end_headers()
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path == "/private_catalog.json":
+        if parsed.path in ("/private_catalog.json", "/private_clients.json"):
             self.send_error(403, "Acesso negado")
             return
         if parsed.path == "/admin":
@@ -163,7 +215,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if parsed.path == "/api/health":
             self.send_json(200, {"ok": True, "proxy": True})
             return
+        if parsed.path == "/api/client/verify":
+            if not self.is_client_authorized():
+                self.send_json(401, {"ok": False})
+                return
+            self.send_json(200, {"ok": True})
+            return
         if parsed.path == "/api/catalog":
+            if not self.is_client_authorized():
+                self.send_json(401, {"error": "Login necessario"})
+                return
             items = load_private_catalog()
             public_items = []
             for item in items:
@@ -186,6 +247,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 self.send_json(401, {"error": "Nao autorizado"})
                 return
             self.send_json(200, {"items": load_private_catalog()})
+            return
+        if parsed.path == "/api/admin/clients":
+            if not self.is_admin_authorized():
+                self.send_json(401, {"error": "Nao autorizado"})
+                return
+            self.send_json(200, {"clients": load_clients()})
             return
         super().do_GET()
 
@@ -243,10 +310,80 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json(200, {"ok": True, "item": new_item})
             return
 
+        if parsed.path == "/api/client/login":
+            try:
+                body = self.read_json_body() or {}
+            except Exception:
+                self.send_json(400, {"error": "JSON invalido"})
+                return
+            username = str(body.get("username", "")).strip()
+            code = str(body.get("code", "")).strip()
+            if not username or not code:
+                self.send_json(400, {"error": "Informe login e codigo"})
+                return
+            clients = load_clients()
+            match = next(
+                (
+                    c for c in clients
+                    if c.get("active", True)
+                    and hmac.compare_digest(str(c.get("username", "")).lower(), username.lower())
+                    and hmac.compare_digest(str(c.get("code", "")), code)
+                ),
+                None,
+            )
+            if not match:
+                self.send_json(401, {"error": "Login ou codigo invalido"})
+                return
+            self.send_json(200, {"ok": True, "username": match["username"], "token": make_client_token(match["username"])})
+            return
+
+        if parsed.path == "/api/admin/clients":
+            if not self.is_admin_authorized():
+                self.send_json(401, {"error": "Nao autorizado"})
+                return
+            try:
+                body = self.read_json_body() or {}
+            except Exception:
+                self.send_json(400, {"error": "JSON invalido"})
+                return
+            username = str(body.get("username", "")).strip()
+            code = str(body.get("code", "")).strip()
+            if not username or not code:
+                self.send_json(400, {"error": "Login e codigo sao obrigatorios"})
+                return
+            clients = load_clients()
+            client_id = str(body.get("id") or "").strip() or f"cli-{uuid.uuid4().hex[:8]}"
+            new_client = {
+                "id": client_id,
+                "username": username,
+                "code": code,
+                "active": bool(body.get("active", True)),
+                "createdAt": int(time.time()),
+            }
+            existing_idx = next((i for i, c in enumerate(clients) if c.get("username", "").lower() == username.lower()), None)
+            if existing_idx is not None:
+                new_client["id"] = clients[existing_idx]["id"]
+                clients[existing_idx] = new_client
+            else:
+                clients.insert(0, new_client)
+            save_clients(clients)
+            self.send_json(200, {"ok": True, "client": new_client})
+            return
+
         self.send_json(404, {"error": "Rota nao encontrada"})
 
     def do_DELETE(self):
         parsed = urllib.parse.urlparse(self.path)
+        if parsed.path.startswith("/api/admin/clients/"):
+            if not self.is_admin_authorized():
+                self.send_json(401, {"error": "Nao autorizado"})
+                return
+            client_id = parsed.path[len("/api/admin/clients/"):].strip("/")
+            clients = load_clients()
+            filtered = [c for c in clients if c.get("id") != client_id]
+            save_clients(filtered)
+            self.send_json(200, {"ok": True, "deleted": len(clients) - len(filtered)})
+            return
         if parsed.path.startswith("/api/admin/items/"):
             if not self.is_admin_authorized():
                 self.send_json(401, {"error": "Nao autorizado"})

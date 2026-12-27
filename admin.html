@@ -169,6 +169,31 @@
         </div>
         <div id="items-list"></div>
       </section>
+
+      <section class="card">
+        <h2>👥 Acessos de Clientes (Login + Código)</h2>
+        <p class="hint" style="margin-bottom:14px;">Crie um login e um código para cada cliente. O cliente precisará digitar esses dados manualmente para entrar no TOP-CINE.</p>
+        <form id="client-form" style="margin-bottom:16px;">
+          <div class="grid-2">
+            <div>
+              <label for="client-username">Login do Cliente *</label>
+              <input type="text" id="client-username" placeholder="Ex: joao123" required />
+            </div>
+            <div>
+              <label for="client-code">Código de Acesso *</label>
+              <div style="display:flex;gap:8px;">
+                <input type="text" id="client-code" placeholder="Ex: 482910" required />
+                <button type="button" id="gen-code-btn" class="btn btn-ghost" title="Gerar código aleatório">🎲 Gerar</button>
+              </div>
+            </div>
+          </div>
+          <div style="margin-top:12px;">
+            <button type="submit" class="btn btn-primary">+ Criar / Atualizar Acesso</button>
+          </div>
+          <p id="client-msg" class="status-msg"></p>
+        </form>
+        <div id="clients-list"></div>
+      </section>
     </div>
   </div>
 
@@ -183,6 +208,8 @@
     const formMsg = document.getElementById("form-msg");
     const itemsList = document.getElementById("items-list");
     const itemsCount = document.getElementById("items-count");
+    const clientMsg = document.getElementById("client-msg");
+    const clientsList = document.getElementById("clients-list");
 
     function showPanel(logged) {
       loginCard.classList.toggle("hidden", logged);
@@ -229,6 +256,65 @@
       loadItems();
     };
 
+    async function loadClients() {
+      const res = await fetch("/api/admin/clients", {
+        headers: { Authorization: "Bearer " + token }
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const clients = data.clients || [];
+      if (!clients.length) {
+        clientsList.innerHTML = '<p class="hint">Nenhum cliente cadastrado ainda.</p>';
+        return;
+      }
+      clientsList.innerHTML = clients.map((c) => `
+        <div class="item-row">
+          <div class="item-info">
+            <div class="item-title">Login: <strong>${c.username}</strong> <span class="badge">ATIVO</span></div>
+            <div class="item-meta">Código: <strong>${c.code}</strong></div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-danger" onclick="deleteClient('${c.id}')">Remover</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    window.deleteClient = async (id) => {
+      if (!confirm("Remover acesso deste cliente?")) return;
+      await fetch("/api/admin/clients/" + encodeURIComponent(id), {
+        method: "DELETE",
+        headers: { Authorization: "Bearer " + token }
+      });
+      loadClients();
+    };
+
+    document.getElementById("gen-code-btn").onclick = () => {
+      document.getElementById("client-code").value = String(Math.floor(100000 + Math.random() * 900000));
+    };
+
+    document.getElementById("client-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clientMsg.textContent = "";
+      const username = document.getElementById("client-username").value.trim();
+      const code = document.getElementById("client-code").value.trim();
+      const res = await fetch("/api/admin/clients", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({ username, code })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        clientMsg.className = "status-msg err";
+        clientMsg.textContent = data.error || "Erro ao salvar cliente";
+        return;
+      }
+      clientMsg.className = "status-msg ok";
+      clientMsg.textContent = `Acesso salvo! Envie ao cliente -> Login: ${username} | Código: ${code}`;
+      document.getElementById("client-form").reset();
+      loadClients();
+    });
+
     document.getElementById("login-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       loginMsg.textContent = "";
@@ -248,6 +334,7 @@
       localStorage.setItem(TOKEN_KEY, token);
       showPanel(true);
       loadItems();
+      loadClients();
     });
 
     document.getElementById("item-form").addEventListener("submit", async (e) => {
@@ -299,6 +386,7 @@
     if (token) {
       showPanel(true);
       loadItems();
+      loadClients();
     }
   </script>
 </body>

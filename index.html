@@ -12,6 +12,29 @@
   <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.min.js"></script>
 </head>
 <body>
+  <!-- Tela de Login Obrigatória do Cliente -->
+  <div class="client-login-screen" id="client-login-screen">
+    <div class="client-login-card">
+      <div class="logo" style="justify-content:center;margin-bottom:10px;">
+        <span class="logo-icon">▶</span>
+        <span class="logo-text">TOP-<span>CINE</span></span>
+      </div>
+      <p class="client-login-sub">Insira seu <strong>Login</strong> e <strong>Código</strong> de acesso para entrar.</p>
+      <form id="client-login-form" autocomplete="off">
+        <div class="form-group">
+          <label for="client-login-user">Login</label>
+          <input type="text" id="client-login-user" placeholder="Digite seu login" autocomplete="off" required />
+        </div>
+        <div class="form-group">
+          <label for="client-login-code">Código</label>
+          <input type="password" id="client-login-code" placeholder="Digite seu código" autocomplete="new-password" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;margin-top:6px;">Entrar</button>
+        <p id="client-login-error" class="client-login-error hidden"></p>
+      </form>
+    </div>
+  </div>
+
   <!-- Barra de Navegação -->
   <header class="navbar" id="navbar">
     <div class="nav-left">
@@ -40,8 +63,9 @@
       </div>
       <div class="profile-pill" title="Perfil Ativo">
         <span class="avatar">TC</span>
-        <span class="profile-name">Você</span>
+        <span class="profile-name" id="client-profile-name">Você</span>
       </div>
+      <button class="btn btn-ghost btn-sm" id="client-logout-btn" title="Sair da conta">Sair</button>
     </div>
   </header>
 

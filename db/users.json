@@ -1,0 +1,23 @@
+[
+  {
+    "id": "usr-1",
+    "name": "Administrador",
+    "email": "admin@doramacine.local",
+    "plan": "Admin",
+    "status": "ativo"
+  },
+  {
+    "id": "usr-2",
+    "name": "Cliente Teste",
+    "email": "cliente@exemplo.com",
+    "plan": "Mensal 4K",
+    "status": "ativo"
+  },
+  {
+    "name": "josemi",
+    "email": "josemilima23@gmail.com",
+    "plan": "Mensal 4K",
+    "status": "ativo",
+    "id": "usr-c953f3"
+  }
+]

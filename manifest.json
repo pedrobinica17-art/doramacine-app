@@ -1,0 +1,9 @@
+{
+  "name": "DoramaCine — Filmes, Doramas e Séries",
+  "short_name": "DoramaCine",
+  "start_url": "/index.html",
+  "display": "standalone",
+  "background_color": "#090b10",
+  "theme_color": "#e50914",
+  "description": "Plataforma de streaming de Filmes, Doramas, Séries e TV Aberta via HLS."
+}

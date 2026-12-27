@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: top-cine
+    runtime: python
+    buildCommand: ""
+    startCommand: python server.py

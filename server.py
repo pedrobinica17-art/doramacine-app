@@ -1,325 +1,195 @@
 import http.server
 import socketserver
 import os
-import json
-import uuid
-import smtplib
-import secrets
-from datetime import datetime, timedelta
-from email.message import EmailMessage
-from urllib.parse import unquote
+import re
+import ssl
+import urllib.request
+import urllib.parse
+import urllib.error
 
 PORT = int(os.environ.get("PORT", 8080))
-HOST = os.environ.get("HOST", "0.0.0.0")
+HOST = "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1"
 DIRECTORY = os.path.dirname(os.path.abspath(__file__))
-VIDEOS_DIR = os.path.join(DIRECTORY, "videos")
-DATA_DIR = os.path.join(DIRECTORY, "db")
-CATALOG_FILE = os.path.join(DATA_DIR, "catalog.json")
-USERS_FILE = os.path.join(DATA_DIR, "users.json")
-CONFIG_FILE = os.path.join(DATA_DIR, "smtp_config.json")
-SESSIONS_FILE = os.path.join(DATA_DIR, "admin_sessions.json")
 
-os.makedirs(VIDEOS_DIR, exist_ok=True)
-os.makedirs(DATA_DIR, exist_ok=True)
+# Contexto SSL permissivo para streams IPTV com certificados auto-assinados
+SSL_CTX = ssl.create_default_context()
+SSL_CTX.check_hostname = False
+SSL_CTX.verify_mode = ssl.CERT_NONE
 
-ALLOWED_EXTS = {".mp4", ".webm", ".ogg", ".mov", ".m4v"}
+DEFAULT_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
 
 
-def read_json(path, default):
-    if not os.path.exists(path):
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(default, f, ensure_ascii=False, indent=2)
-        return default
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
+def build_proxy_url(target_url, ua="", ref="", rewrite=True):
+    params = {"url": target_url}
+    if ua:
+        params["ua"] = ua
+    if ref:
+        params["ref"] = ref
+    if rewrite:
+        params["rewrite"] = "1"
+    return "/api/proxy?" + urllib.parse.urlencode(params)
 
 
-def write_json(path, data):
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+def rewrite_m3u8(text, base_url, ua="", ref=""):
+    """Reescreve URLs relativas e absolutas dentro de manifestos HLS (.m3u8) para passar pelo proxy."""
+    lines = text.splitlines()
+    out = []
+
+    def repl_uri_attr(match):
+        raw_uri = match.group(1)
+        abs_uri = urllib.parse.urljoin(base_url, raw_uri)
+        return f'URI="{build_proxy_url(abs_uri, ua, ref, rewrite=True)}"'
+
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            out.append(line)
+            continue
+        if stripped.startswith("#"):
+            # Reescrever atributos URI="..." (ex: #EXT-X-KEY, #EXT-X-MEDIA, #EXT-X-MAP)
+            if 'URI="' in line:
+                line = re.sub(r'URI="([^"]+)"', repl_uri_attr, line)
+            out.append(line)
+        else:
+            abs_url = urllib.parse.urljoin(base_url, stripped)
+            is_playlist = ".m3u8" in abs_url.lower()
+            out.append(build_proxy_url(abs_url, ua, ref, rewrite=is_playlist))
+
+    return "\n".join(out)
 
 
-# Garante usuário administrador inicial com código de acesso e validade
-read_json(USERS_FILE, [
-    {
-        "id": "usr-1",
-        "name": "Josemi (Admin)",
-        "email": "josemilima23@gmail.com",
-        "plan": "Admin",
-        "status": "ativo",
-        "access_code": "ADMIN123",
-        "expires_at": "2030-12-31"
-    }
-])
-
-read_json(CONFIG_FILE, {
-    "smtp_host": "smtp.gmail.com",
-    "smtp_port": 587,
-    "smtp_user": "",
-    "smtp_password": "",
-    "public_url": f"http://127.0.0.1:{PORT}"
-})
-
-read_json(SESSIONS_FILE, [])
+class ThreadingTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
 
 
-def is_admin_authorized(headers):
-    token = (headers.get("X-Admin-Token") or "").strip()
-    if not token:
-        return False
-    tokens = read_json(SESSIONS_FILE, [])
-    return token in tokens
-
-
-def send_access_email(user_obj, cfg):
-    if not cfg.get("smtp_user") or not cfg.get("smtp_password"):
-        return False, "SMTP não configurado"
-
-    public_url = (cfg.get("public_url") or f"http://127.0.0.1:{PORT}").rstrip("/")
-    login_link = f"{public_url}/index.html?email={user_obj['email']}&code={user_obj['access_code']}"
-
-    msg = EmailMessage()
-    msg["Subject"] = "Seu acesso ao DoramaCine foi liberado!"
-    msg["From"] = cfg["smtp_user"]
-    msg["To"] = user_obj["email"]
-    msg.set_content(
-        f"Olá, {user_obj['name']}!\n\n"
-        f"Sua assinatura ({user_obj['plan']}) no DoramaCine está ativa até {user_obj['expires_at']}.\n\n"
-        f"Acesse pelo link abaixo:\n{login_link}\n\n"
-        f"Dados de acesso:\n"
-        f"E-mail: {user_obj['email']}\n"
-        f"Código/Senha: {user_obj['access_code']}\n\n"
-        f"Bom entretenimento!\nEquipe DoramaCine"
-    )
-
-    try:
-        with smtplib.SMTP(cfg.get("smtp_host", "smtp.gmail.com"), int(cfg.get("smtp_port", 587)), timeout=10) as server:
-            server.starttls()
-            server.login(cfg["smtp_user"], cfg["smtp_password"])
-            server.send_message(msg)
-        return True, "E-mail enviado com sucesso"
-    except Exception as exc:
-        return False, str(exc)
-
-
-class DoramaCineHandler(http.server.SimpleHTTPRequestHandler):
+class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=DIRECTORY, **kwargs)
 
-    def send_json(self, status, payload):
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+    def log_message(self, format, *args):
+        # Log mais limpo no terminal
+        pass
 
-    def read_body_json(self):
-        length = int(self.headers.get("Content-Length", 0))
-        if length <= 0:
-            return {}
-        raw = self.rfile.read(length).decode("utf-8")
-        return json.loads(raw)
+    def end_headers(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "*")
+        super().end_headers()
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.end_headers()
 
     def do_GET(self):
-        clean_path = self.path.split("?")[0]
-
-        # Bloqueia acesso direto aos arquivos JSON do banco
-        if clean_path.startswith("/db/"):
-            return self.send_json(403, {"error": "Acesso negado"})
-
-        if clean_path == "/api/local-videos":
-            files = []
-            if os.path.isdir(VIDEOS_DIR):
-                for name in sorted(os.listdir(VIDEOS_DIR)):
-                    ext = os.path.splitext(name)[1].lower()
-                    if ext in ALLOWED_EXTS:
-                        full_path = os.path.join(VIDEOS_DIR, name)
-                        size_mb = round(os.path.getsize(full_path) / (1024 * 1024), 1)
-                        files.append({
-                            "name": name,
-                            "title": os.path.splitext(name)[0].replace("_", " ").replace("-", " "),
-                            "url": f"/videos/{name}",
-                            "size_mb": size_mb
-                        })
-            return self.send_json(200, {"videos": files, "folder": VIDEOS_DIR})
-
-        if clean_path == "/api/catalog":
-            items = read_json(CATALOG_FILE, [])
-            return self.send_json(200, {"items": items})
-
-        if clean_path == "/api/users":
-            if not is_admin_authorized(self.headers):
-                return self.send_json(401, {"error": "Acesso restrito ao administrador"})
-            users = read_json(USERS_FILE, [])
-            return self.send_json(200, {"users": users})
-
-        if clean_path == "/api/smtp-config":
-            if not is_admin_authorized(self.headers):
-                return self.send_json(401, {"error": "Acesso restrito ao administrador"})
-            cfg = read_json(CONFIG_FILE, {})
-            safe_cfg = dict(cfg)
-            safe_cfg["has_password"] = bool(cfg.get("smtp_password"))
-            safe_cfg["smtp_password"] = ""
-            return self.send_json(200, {"config": safe_cfg})
-
-        self.path = unquote(self.path)
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/api/proxy":
+            self.handle_proxy(parsed)
+            return
+        if parsed.path == "/api/health":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"ok":true,"proxy":true}')
+            return
         super().do_GET()
 
-    def do_POST(self):
-        clean_path = self.path.split("?")[0]
+    def handle_proxy(self, parsed):
+        qs = urllib.parse.parse_qs(parsed.query)
+        target_url = qs.get("url", [""])[0]
+        ua = qs.get("ua", [""])[0] or DEFAULT_UA
+        ref = qs.get("ref", [""])[0]
+        rewrite = qs.get("rewrite", ["0"])[0] == "1"
 
-        if clean_path == "/api/login":
-            body = self.read_body_json()
-            email = (body.get("email") or "").strip().lower()
-            code = (body.get("code") or "").strip()
-            users = read_json(USERS_FILE, [])
-            matched = next((u for u in users if u.get("email", "").strip().lower() == email), None)
-            if not matched:
-                return self.send_json(401, {"error": "E-mail não cadastrado na plataforma."})
-            if matched.get("status") != "ativo":
-                return self.send_json(403, {"error": "Assinatura bloqueada. Fale com o administrador."})
-            expected_code = (matched.get("access_code") or "").strip()
-            if expected_code and code.lower() != expected_code.lower():
-                return self.send_json(401, {"error": "Código/Senha de acesso incorreto."})
-            expires_at = matched.get("expires_at")
-            if expires_at:
-                try:
-                    if datetime.now().date() > datetime.strptime(expires_at, "%Y-%m-%d").date():
-                        return self.send_json(403, {"error": f"Assinatura vencida em {expires_at}."})
-                except ValueError:
-                    pass
+        if not target_url or not (target_url.startswith("http://") or target_url.startswith("https://")):
+            self.send_error(400, "URL invalida")
+            return
 
-            is_admin = (matched.get("plan") or "").strip().lower() == "admin"
-            admin_token = None
-            if is_admin:
-                admin_token = secrets.token_hex(24)
-                tokens = read_json(SESSIONS_FILE, [])
-                tokens.append(admin_token)
-                write_json(SESSIONS_FILE, tokens[-20:])
+        headers = {
+            "User-Agent": ua,
+            "Accept": "*/*",
+            "Connection": "close",
+        }
+        if ref:
+            headers["Referer"] = ref
+        range_hdr = self.headers.get("Range")
+        if range_hdr:
+            headers["Range"] = range_hdr
 
-            return self.send_json(200, {
-                "user": {
-                    "id": matched["id"],
-                    "name": matched["name"],
-                    "email": matched["email"],
-                    "plan": matched["plan"],
-                    "is_admin": is_admin,
-                    "expires_at": matched.get("expires_at", "")
-                },
-                "admin_token": admin_token
-            })
+        req = urllib.request.Request(target_url, headers=headers, method="GET")
 
-        if clean_path == "/api/catalog/seed":
-            body = self.read_body_json()
-            items = body.get("items", [])
-            if not os.path.exists(CATALOG_FILE) or len(read_json(CATALOG_FILE, [])) == 0:
-                write_json(CATALOG_FILE, items)
-            return self.send_json(200, {"items": read_json(CATALOG_FILE, [])})
+        try:
+            with urllib.request.urlopen(req, timeout=25, context=SSL_CTX) as resp:
+                status = resp.getcode() or 200
+                final_url = resp.geturl() or target_url
+                content_type = resp.headers.get("Content-Type", "application/octet-stream")
 
-        if clean_path == "/api/catalog":
-            if not is_admin_authorized(self.headers):
-                return self.send_json(401, {"error": "Acesso restrito ao administrador"})
-            item = self.read_body_json()
-            items = read_json(CATALOG_FILE, [])
-            if not item.get("id"):
-                item["id"] = f"item-{uuid.uuid4().hex[:8]}"
-            items.insert(0, item)
-            write_json(CATALOG_FILE, items)
-            return self.send_json(201, {"item": item, "total": len(items)})
+                is_m3u8 = (
+                    "mpegurl" in content_type.lower()
+                    or ".m3u8" in final_url.lower()
+                    or ".m3u8" in target_url.lower()
+                )
 
-        if clean_path == "/api/users":
-            if not is_admin_authorized(self.headers):
-                return self.send_json(401, {"error": "Acesso restrito ao administrador"})
-            user = self.read_body_json()
-            users = read_json(USERS_FILE, [])
-            days = 365 if "anual" in (user.get("plan") or "").lower() else 30
-            expires_at = (datetime.now() + timedelta(days=days)).strftime("%Y-%m-%d")
-            access_code = (user.get("access_code") or "").strip() or secrets.token_hex(3).upper()
+                if is_m3u8 and rewrite:
+                    raw = resp.read()
+                    text = raw.decode("utf-8", errors="replace")
+                    if "#EXTM3U" in text or "#EXTINF" in text or "#EXT-X-" in text:
+                        rewritten = rewrite_m3u8(text, final_url, qs.get("ua", [""])[0], ref)
+                        data = rewritten.encode("utf-8")
+                        self.send_response(status)
+                        self.send_header("Content-Type", "application/vnd.apple.mpegurl; charset=utf-8")
+                        self.send_header("Content-Length", str(len(data)))
+                        self.send_header("Cache-Control", "no-cache")
+                        self.end_headers()
+                        self.wfile.write(data)
+                        return
+                    else:
+                        self.send_response(status)
+                        self.send_header("Content-Type", content_type)
+                        self.send_header("Content-Length", str(len(raw)))
+                        self.end_headers()
+                        self.wfile.write(raw)
+                        return
 
-            new_user = {
-                "id": f"usr-{uuid.uuid4().hex[:6]}",
-                "name": user.get("name", "Assinante"),
-                "email": user.get("email", "").strip(),
-                "plan": user.get("plan", "Mensal 4K"),
-                "status": "ativo",
-                "access_code": access_code,
-                "expires_at": expires_at
-            }
-            users.append(new_user)
-            write_json(USERS_FILE, users)
+                self.send_response(status)
+                self.send_header("Content-Type", content_type)
+                for h_name in ("Content-Length", "Content-Range", "Accept-Ranges"):
+                    h_val = resp.headers.get(h_name)
+                    if h_val:
+                        self.send_header(h_name, h_val)
+                if not resp.headers.get("Accept-Ranges"):
+                    self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
 
-            cfg = read_json(CONFIG_FILE, {})
-            sent, email_msg = send_access_email(new_user, cfg)
-            public_url = (cfg.get("public_url") or f"http://127.0.0.1:{PORT}").rstrip("/")
-            invite_link = f"{public_url}/index.html?email={new_user['email']}&code={new_user['access_code']}"
+                while True:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    try:
+                        self.wfile.write(chunk)
+                    except (BrokenPipeError, ConnectionResetError):
+                        break
 
-            return self.send_json(201, {
-                "user": new_user,
-                "email_sent": sent,
-                "email_message": email_msg,
-                "invite_link": invite_link
-            })
-
-        if clean_path == "/api/smtp-config":
-            if not is_admin_authorized(self.headers):
-                return self.send_json(401, {"error": "Acesso restrito ao administrador"})
-            body = self.read_body_json()
-            cfg = read_json(CONFIG_FILE, {})
-            cfg["smtp_host"] = body.get("smtp_host", cfg.get("smtp_host", "smtp.gmail.com"))
-            cfg["smtp_port"] = int(body.get("smtp_port", cfg.get("smtp_port", 587)))
-            cfg["smtp_user"] = body.get("smtp_user", cfg.get("smtp_user", "")).strip()
-            if body.get("smtp_password"):
-                cfg["smtp_password"] = body["smtp_password"].strip()
-            cfg["public_url"] = body.get("public_url", cfg.get("public_url", f"http://127.0.0.1:{PORT}")).strip()
-            write_json(CONFIG_FILE, cfg)
-            return self.send_json(200, {"saved": True})
-
-        return self.send_json(404, {"error": "Rota não encontrada"})
-
-    def do_PATCH(self):
-        if self.path.startswith("/api/users/"):
-            if not is_admin_authorized(self.headers):
-                return self.send_json(401, {"error": "Acesso restrito ao administrador"})
-            uid = self.path.split("/api/users/")[-1]
-            body = self.read_body_json()
-            users = read_json(USERS_FILE, [])
-            for u in users:
-                if u["id"] == uid:
-                    u.update(body)
-                    write_json(USERS_FILE, users)
-                    return self.send_json(200, {"user": u})
-            return self.send_json(404, {"error": "Usuário não encontrado"})
-        return self.send_json(404, {"error": "Rota não encontrada"})
-
-    def do_DELETE(self):
-        if self.path.startswith("/api/catalog/"):
-            if not is_admin_authorized(self.headers):
-                return self.send_json(401, {"error": "Acesso restrito ao administrador"})
-            item_id = unquote(self.path.split("/api/catalog/")[-1])
-            items = read_json(CATALOG_FILE, [])
-            new_items = [i for i in items if i.get("id") != item_id]
-            write_json(CATALOG_FILE, new_items)
-            return self.send_json(200, {"deleted": item_id, "total": len(new_items)})
-
-        if self.path.startswith("/api/users/"):
-            if not is_admin_authorized(self.headers):
-                return self.send_json(401, {"error": "Acesso restrito ao administrador"})
-            uid = unquote(self.path.split("/api/users/")[-1])
-            users = read_json(USERS_FILE, [])
-            new_users = [u for u in users if u.get("id") != uid]
-            write_json(USERS_FILE, new_users)
-            return self.send_json(200, {"deleted": uid})
-
-        return self.send_json(404, {"error": "Rota não encontrada"})
-
-
-class ReusableTCPServer(socketserver.TCPServer):
-    allow_reuse_address = True
+        except urllib.error.HTTPError as e:
+            self.send_response(e.code)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.end_headers()
+            try:
+                self.wfile.write(f"Erro upstream {e.code}: {e.reason}".encode("utf-8"))
+            except Exception:
+                pass
+        except Exception as e:
+            self.send_response(502)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.end_headers()
+            try:
+                self.wfile.write(f"Erro no proxy: {str(e)}".encode("utf-8"))
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":
-    with ReusableTCPServer((HOST, PORT), DoramaCineHandler) as httpd:
-        print(f"DoramaCine rodando em http://{HOST}:{PORT}")
-        print(f"Painel Admin: http://127.0.0.1:{PORT}/admin/admin.html")
+    with ThreadingTCPServer((HOST, PORT), Handler) as httpd:
+        print(f"TOP-CINE + IPTV rodando em http://{HOST}:{PORT}")
         httpd.serve_forever()

@@ -3,14 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DoramaCine — Filmes, Doramas e Séries</title>
-  <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#e50914" />
+  <title>TOP-CINE — Filmes, Doramas e Séries</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css" />
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.min.js"></script>
 </head>
 <body>
   <!-- Barra de Navegação -->
@@ -18,15 +17,14 @@
     <div class="nav-left">
       <a href="#" class="logo" data-nav="inicio">
         <span class="logo-icon">▶</span>
-        <span class="logo-text">Dorama<span>Cine</span></span>
+        <span class="logo-text">TOP-<span>CINE</span></span>
       </a>
       <nav class="nav-links" id="nav-links">
         <button class="nav-btn active" data-category="inicio">Início</button>
         <button class="nav-btn" data-category="filmes">Filmes</button>
-        <button class="nav-btn" data-category="filmes-livres">Filmes Livres</button>
         <button class="nav-btn" data-category="doramas">Doramas</button>
         <button class="nav-btn" data-category="series">Séries</button>
-        <button class="nav-btn" data-category="tv-m3u">TV / Listas M3U</button>
+        <button class="nav-btn nav-btn-live" data-category="canais">📡 Canais ao Vivo</button>
         <button class="nav-btn" data-category="minha-lista">Minha Lista <span class="badge-count" id="watchlist-count">0</span></button>
       </nav>
     </div>
@@ -40,11 +38,9 @@
         <input type="text" id="search-input" placeholder="Buscar filmes, doramas, séries, gêneros..." autocomplete="off" />
         <button class="clear-search hidden" id="clear-search" title="Limpar busca">✕</button>
       </div>
-      <a href="admin/admin.html" id="admin-nav-btn" class="btn btn-ghost hidden" style="padding:7px 14px;font-size:0.84rem;text-decoration:none;" title="Abrir Painel Administrativo">⚙️ Admin</a>
-      <div class="profile-pill" title="Assinante Conectado">
-        <span class="avatar" id="user-avatar">DC</span>
-        <span class="profile-name" id="user-display-name">Você</span>
-        <button id="logout-btn" class="text-btn hidden" style="margin-left:6px;font-size:0.78rem;color:#f87171;">Sair</button>
+      <div class="profile-pill" title="Perfil Ativo">
+        <span class="avatar">TC</span>
+        <span class="profile-name">Você</span>
       </div>
     </div>
   </header>
@@ -103,15 +99,6 @@
         <div class="cards-row" id="continue-watching-row"></div>
       </section>
 
-      <!-- Filmes Completos Livres -->
-      <section class="shelf" id="free-movies-shelf">
-        <div class="shelf-header">
-          <h2>🎬 Filmes Completos (Livres)</h2>
-          <button class="text-btn" data-jump="filmes-livres">Ver todos →</button>
-        </div>
-        <div class="cards-row" id="free-movies-row"></div>
-      </section>
-
       <!-- Em Alta -->
       <section class="shelf" id="trending-section">
         <div class="shelf-header">
@@ -150,19 +137,6 @@
 
     <!-- Grade Filtrada (Quando busca, escolhe aba ou gênero) -->
     <section class="filtered-view container hidden" id="filtered-view">
-      <!-- Painel Player Aberto M3U / M3U8 (visível na aba tv-m3u) -->
-      <div class="m3u-panel hidden" id="m3u-panel" style="background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:20px;margin-bottom:24px;">
-        <h3 style="margin-bottom:8px;">📡 Player Aberto (HLS .m3u8 / Lista .m3u)</h3>
-        <p style="color:var(--text-secondary);font-size:0.9rem;margin-bottom:14px;">Cole um link de stream <code>.m3u8</code> para assistir ao vivo ou importe uma lista <code>.m3u</code> do seu computador.</p>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-          <input type="text" id="m3u-url-input" placeholder="Cole aqui o link .m3u8 ou .mp4 (ex: https://.../stream.m3u8)" style="flex:1;min-width:240px;background:var(--bg-elevated);border:1px solid var(--border);color:var(--text-primary);padding:10px 14px;border-radius:8px;outline:none;" />
-          <button class="btn btn-primary" id="play-m3u-url-btn">▶ Reproduzir Link</button>
-          <button class="btn btn-secondary" id="import-m3u-file-btn">📂 Importar Lista .m3u</button>
-          <button class="btn btn-ghost" id="clear-m3u-btn">Limpar Lista</button>
-        </div>
-        <input type="file" id="m3u-file-input" accept=".m3u,.m3u8,text/plain" class="hidden" />
-      </div>
-
       <div class="filtered-header">
         <h2 id="filtered-title">Resultados</h2>
         <span class="result-count" id="result-count">0 títulos</span>
@@ -173,6 +147,109 @@
         <h3>Nenhum título encontrado</h3>
         <p>Tente buscar por outro nome, gênero ou limpe os filtros aplicados.</p>
         <button class="btn btn-primary" id="reset-filters-btn">Mostrar tudo</button>
+      </div>
+    </section>
+
+    <!-- Seção IPTV / Canais ao Vivo (estilo IPTVnator) -->
+    <section class="iptv-view container hidden" id="iptv-view">
+      <div class="iptv-toolbar">
+        <div class="iptv-toolbar-left">
+          <h2 class="iptv-heading">📡 Canais ao Vivo <span class="live-dot-badge">IPTV</span></h2>
+          <div class="iptv-playlist-controls">
+            <select id="iptv-playlist-select" class="iptv-select" title="Lista ativa"></select>
+            <button class="btn btn-primary btn-sm" id="iptv-add-btn">+ Adicionar Lista</button>
+            <button class="btn btn-secondary btn-sm" id="iptv-refresh-btn" title="Atualizar lista">↻ Atualizar</button>
+            <button class="btn btn-ghost btn-sm" id="iptv-delete-playlist-btn" title="Remover lista atual">🗑</button>
+          </div>
+        </div>
+        <div class="iptv-toolbar-right">
+          <div class="iptv-search-box">
+            <input type="text" id="iptv-channel-search" placeholder="Filtrar canais por nome ou grupo..." autocomplete="off" />
+          </div>
+          <label class="iptv-proxy-toggle" title="Usa o servidor local para evitar bloqueios CORS nos canais">
+            <input type="checkbox" id="iptv-proxy-checkbox" checked />
+            <span>Proxy CORS</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="iptv-workspace">
+        <!-- Sidebar de Grupos / Categorias -->
+        <aside class="iptv-groups-sidebar">
+          <div class="iptv-sidebar-header">
+            <span>Categorias</span>
+            <span id="iptv-total-channels" class="iptv-count-pill">0</span>
+          </div>
+          <div class="iptv-groups-list" id="iptv-groups-list"></div>
+        </aside>
+
+        <!-- Lista de Canais -->
+        <section class="iptv-channels-panel">
+          <div class="iptv-panel-header">
+            <span id="iptv-active-group-title">Todos os Canais</span>
+            <span id="iptv-filtered-count" class="iptv-count-pill">0</span>
+          </div>
+          <div class="iptv-channels-list" id="iptv-channels-list"></div>
+        </section>
+
+        <!-- Player ao Vivo + EPG -->
+        <section class="iptv-player-panel">
+          <div class="iptv-video-wrapper" id="iptv-video-wrapper">
+            <video id="iptv-video" playsinline autoplay></video>
+            <div class="iptv-video-overlay" id="iptv-video-overlay">
+              <div class="iptv-placeholder-icon">📺</div>
+              <h3 id="iptv-overlay-title">Selecione um canal para assistir</h3>
+              <p id="iptv-overlay-sub">Escolha um canal na lista ao lado ou adicione sua própria lista M3U / Xtream Codes.</p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+                <button class="btn btn-primary btn-sm hidden" id="iptv-retry-btn">↻ Tentar novamente</button>
+                <button class="btn btn-secondary btn-sm hidden" id="iptv-next-ch-btn">⏭ Próximo canal</button>
+              </div>
+            </div>
+            <div class="iptv-live-status hidden" id="iptv-live-status">
+              <span class="live-pulse"></span>
+              <span id="iptv-status-text">AO VIVO</span>
+            </div>
+          </div>
+
+          <div class="iptv-player-bar">
+            <div class="iptv-player-controls-left">
+              <button class="ctrl-btn" id="iptv-play-btn" title="Reproduzir / Pausar">⏸</button>
+              <button class="ctrl-btn" id="iptv-mute-btn" title="Mudo / Som">🔊</button>
+              <input type="range" id="iptv-volume" min="0" max="1" step="0.05" value="1" class="iptv-volume-slider" title="Volume" />
+            </div>
+            <div class="iptv-player-controls-right">
+              <select id="iptv-quality-select" class="player-select hidden" title="Qualidade do Vídeo"></select>
+              <select id="iptv-audio-select" class="player-select hidden" title="Faixa de Áudio"></select>
+              <button class="ctrl-btn" id="iptv-pip-btn" title="Picture-in-Picture">⧉ PiP</button>
+              <button class="ctrl-btn" id="iptv-fs-btn" title="Tela Cheia">⛶</button>
+            </div>
+          </div>
+
+          <!-- Info do Canal e Guia EPG -->
+          <div class="iptv-now-info" id="iptv-now-info">
+            <div class="iptv-now-header">
+              <img id="iptv-now-logo" class="iptv-now-logo hidden" alt="" />
+              <div>
+                <h3 id="iptv-now-name">Nenhum canal selecionado</h3>
+                <p id="iptv-now-group" class="iptv-now-group">Adicione ou selecione uma lista para começar</p>
+              </div>
+              <button class="btn btn-secondary btn-sm hidden" id="iptv-now-fav-btn">★ Favorito</button>
+            </div>
+            <div class="iptv-epg-box" id="iptv-epg-box">
+              <div class="epg-item">
+                <span class="epg-badge">AGORA</span>
+                <span id="iptv-epg-now" class="epg-title">Sem guia de programação (EPG)</span>
+              </div>
+              <div class="epg-progress-track hidden" id="iptv-epg-progress-track">
+                <div class="epg-progress-fill" id="iptv-epg-progress-fill"></div>
+              </div>
+              <div class="epg-item">
+                <span class="epg-badge next">A SEGUIR</span>
+                <span id="iptv-epg-next" class="epg-title">—</span>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
     </section>
   </main>
@@ -230,27 +307,38 @@
     </div>
 
     <div class="player-stage" id="player-stage">
+      <video id="vod-video" class="vod-video hidden" playsinline></video>
       <div class="player-visual" id="player-visual">
-        <video id="real-video-player" class="real-video hidden" controls playsinline></video>
-        <iframe id="youtube-player" class="real-video hidden" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
-        <div id="player-fallback" class="player-fallback hidden">
-          <div class="player-center-icon" id="player-center-icon">▶</div>
-          <div class="player-subtitle-box" id="player-cc-box">
-            Selecione um vídeo do seu PC ou assista ao trailer oficial.
+        <div class="player-center-icon" id="player-center-icon">▶</div>
+        <div class="player-subtitle-box" id="player-cc-box">
+          [Legenda PT-BR ativa] Aproveite sua sessão no TOP-CINE!
+        </div>
+        <div class="vod-url-prompt hidden" id="vod-url-prompt">
+          <p id="vod-url-msg">Este título do catálogo ainda não tem uma URL de vídeo vinculada.</p>
+          <div class="vod-url-row">
+            <input type="url" id="vod-custom-url" placeholder="Cole uma URL .mp4 ou .m3u8 (ou importe sua lista IPTV/Xtream)" />
+            <button class="btn btn-primary btn-sm" id="vod-load-url-btn">▶ Reproduzir</button>
           </div>
         </div>
       </div>
     </div>
 
-    <input type="file" id="local-file-input" accept="video/*" class="hidden" />
-
-    <div class="player-controls" id="player-controls">
+    <div class="player-controls">
+      <div class="progress-bar-container" id="progress-container">
+        <div class="progress-bar-fill" id="progress-fill"></div>
+      </div>
       <div class="controls-row">
         <div class="controls-left">
-          <span class="time-display" id="player-mode-label">Reprodução Real</span>
+          <button class="ctrl-btn" id="play-pause-btn" title="Reproduzir / Pausar">⏸</button>
+          <button class="ctrl-btn" id="rewind-btn" title="Voltar 10s">↺ 10s</button>
+          <button class="ctrl-btn" id="forward-btn" title="Avançar 10s">10s ↻</button>
+          <span class="time-display" id="time-display">00:00 / 45:00</span>
         </div>
         <div class="controls-right">
-          <button class="ctrl-btn" id="player-pick-file-btn">📂 Abrir arquivo .mp4 do PC</button>
+          <select id="player-audio-select" class="player-select" title="Áudio e Legenda">
+            <option value="leg">Original + Legenda PT-BR</option>
+            <option value="dub">Dublado PT-BR</option>
+          </select>
           <button class="ctrl-btn hidden" id="next-ep-btn">Próximo Ep. ⏭</button>
           <button class="ctrl-btn" id="fullscreen-btn" title="Tela Cheia">⛶</button>
         </div>
@@ -258,21 +346,86 @@
     </div>
   </div>
 
-  <!-- Tela de Login do Assinante -->
-  <div class="modal-backdrop" id="login-overlay" style="z-index:500;background:rgba(5,7,11,0.96);">
-    <div style="width:100%;max-width:410px;background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:32px;box-shadow:var(--shadow-lg);">
-      <div class="logo" style="justify-content:center;margin-bottom:18px;">
-        <span class="logo-icon">▶</span>
-        <span class="logo-text">Dorama<span>Cine</span></span>
+  <!-- Modal Adicionar Lista IPTV -->
+  <div class="modal-backdrop hidden" id="iptv-modal">
+    <div class="modal-dialog iptv-modal-dialog" role="dialog" aria-modal="true">
+      <button class="modal-close" id="close-iptv-modal-btn" aria-label="Fechar">✕</button>
+      <div class="iptv-modal-header">
+        <h2>📡 Adicionar Lista de Canais (IPTV)</h2>
+        <p>Importe listas M3U/M3U8, arquivos locais, Xtream Codes ou escolha uma lista pública gratuita.</p>
       </div>
-      <h2 style="text-align:center;font-family:'Outfit',sans-serif;font-size:1.45rem;margin-bottom:6px;">Acesso do Assinante</h2>
-      <p style="text-align:center;color:var(--text-secondary);font-size:0.88rem;margin-bottom:22px;">Digite seu e-mail e o código/senha liberado pelo administrador.</p>
-      <form id="login-form" style="display:flex;flex-direction:column;gap:12px;">
-        <input type="email" id="login-email" required placeholder="Seu e-mail" style="background:var(--bg-elevated);border:1px solid var(--border);color:var(--text-primary);padding:12px 14px;border-radius:8px;font-size:0.95rem;outline:none;" />
-        <input type="password" id="login-code" required placeholder="Código / Senha de acesso" style="background:var(--bg-elevated);border:1px solid var(--border);color:var(--text-primary);padding:12px 14px;border-radius:8px;font-size:0.95rem;outline:none;" />
-        <div id="login-error" class="hidden" style="color:#f87171;font-size:0.84rem;text-align:center;"></div>
-        <button type="submit" class="btn btn-primary" style="width:100%;margin-top:4px;">Entrar na Plataforma</button>
-      </form>
+
+      <div class="iptv-tabs">
+        <button class="iptv-tab active" data-iptv-tab="url">🔗 URL M3U</button>
+        <button class="iptv-tab" data-iptv-tab="file">📁 Arquivo / Texto</button>
+        <button class="iptv-tab" data-iptv-tab="xtream">🔑 Xtream Codes</button>
+        <button class="iptv-tab" data-iptv-tab="presets">🌐 Listas Prontas</button>
+      </div>
+
+      <div class="iptv-tab-body">
+        <!-- Tab URL M3U -->
+        <div class="iptv-tab-pane" id="iptv-pane-url">
+          <div class="form-group">
+            <label for="iptv-url-name">Nome da Lista</label>
+            <input type="text" id="iptv-url-name" placeholder="Ex: Minha Lista IPTV" />
+          </div>
+          <div class="form-group">
+            <label for="iptv-url-input">URL da Lista (.m3u / .m3u8)</label>
+            <input type="url" id="iptv-url-input" placeholder="https://exemplo.com/lista.m3u" />
+          </div>
+          <div class="form-group">
+            <label for="iptv-epg-input">URL do Guia EPG XMLTV (opcional)</label>
+            <input type="url" id="iptv-epg-input" placeholder="https://exemplo.com/epg.xml" />
+          </div>
+          <button class="btn btn-primary" id="iptv-submit-url-btn">Carregar Lista por URL</button>
+        </div>
+
+        <!-- Tab Arquivo / Texto -->
+        <div class="iptv-tab-pane hidden" id="iptv-pane-file">
+          <div class="form-group">
+            <label for="iptv-file-name">Nome da Lista</label>
+            <input type="text" id="iptv-file-name" placeholder="Ex: Lista Local" />
+          </div>
+          <div class="form-group">
+            <label for="iptv-file-input">Selecionar arquivo .m3u / .m3u8</label>
+            <input type="file" id="iptv-file-input" accept=".m3u,.m3u8,.txt" />
+          </div>
+          <div class="form-group">
+            <label for="iptv-raw-input">Ou cole o conteúdo M3U abaixo</label>
+            <textarea id="iptv-raw-input" rows="5" placeholder="#EXTM3U&#10;#EXTINF:-1,Canal Exemplo&#10;https://.../stream.m3u8"></textarea>
+          </div>
+          <button class="btn btn-primary" id="iptv-submit-file-btn">Importar Lista</button>
+        </div>
+
+        <!-- Tab Xtream Codes -->
+        <div class="iptv-tab-pane hidden" id="iptv-pane-xtream">
+          <div class="form-group">
+            <label for="iptv-xt-name">Nome da Lista</label>
+            <input type="text" id="iptv-xt-name" placeholder="Ex: Meu Servidor Xtream" />
+          </div>
+          <div class="form-group">
+            <label for="iptv-xt-server">URL do Servidor</label>
+            <input type="url" id="iptv-xt-server" placeholder="http://servidor.exemplo:8080" />
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="iptv-xt-user">Usuário</label>
+              <input type="text" id="iptv-xt-user" placeholder="usuario" />
+            </div>
+            <div class="form-group">
+              <label for="iptv-xt-pass">Senha</label>
+              <input type="password" id="iptv-xt-pass" placeholder="senha" />
+            </div>
+          </div>
+          <button class="btn btn-primary" id="iptv-submit-xtream-btn">Conectar Xtream Codes</button>
+        </div>
+
+        <!-- Tab Listas Prontas -->
+        <div class="iptv-tab-pane hidden" id="iptv-pane-presets">
+          <p class="presets-note">Listas públicas gratuitas de canais abertos (via IPTV-Org):</p>
+          <div class="iptv-presets-grid" id="iptv-presets-grid"></div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -283,13 +436,14 @@
     <div class="container footer-inner">
       <div class="logo">
         <span class="logo-icon">▶</span>
-        <span class="logo-text">Dorama<span>Cine</span></span>
+        <span class="logo-text">TOP-<span>CINE</span></span>
       </div>
-      <p>Seu catálogo pessoal de Filmes, Doramas e Séries — Feito para maratonar.</p>
+      <p>Seu catálogo pessoal de Filmes, Doramas, Séries e TV ao Vivo — Feito para maratonar.</p>
     </div>
   </footer>
 
   <script src="data.js"></script>
+  <script src="iptv.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

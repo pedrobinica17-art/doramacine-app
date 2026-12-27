@@ -1,4 +1,4 @@
-// Catálogo completo de Filmes, Doramas e Séries - DoramaCine
+// Catálogo completo de Filmes, Doramas e Séries - TOP-CINE
 window.MEDIA_CATALOG = [
   // ================= DORAMAS =================
   {
@@ -210,74 +210,6 @@ window.MEDIA_CATALOG = [
   },
 
   // ================= FILMES =================
-  {
-    id: "sintel-livre",
-    title: "Sintel (Filme Completo Livre)",
-    type: "filme",
-    year: 2010,
-    rating: 9.0,
-    popularity: 97,
-    quality: "HD",
-    audio: "Original + Áudio Real",
-    country: "Holanda (Blender)",
-    genres: ["Animação", "Fantasia", "Aventura"],
-    cast: "Halina Reijn, Thom Hoffman",
-    duration: "15 min (Completo)",
-    colors: ["#f97316", "#1c1917"],
-    videoUrl: "https://upload.wikimedia.org/wikipedia/commons/transcoded/f/f1/Sintel_movie_4K.webm/Sintel_movie_4K.webm.480p.vp9.webm",
-    synopsis: "Uma jovem guerreira solitária chamada Sintel viaja por terras perigosas em busca de Scales, um pequeno dragão que ela resgatou e perdeu."
-  },
-  {
-    id: "tears-of-steel-livre",
-    title: "Tears of Steel (Filme Completo Livre)",
-    type: "filme",
-    year: 2012,
-    rating: 8.8,
-    popularity: 94,
-    quality: "HD",
-    audio: "Original + Áudio Real",
-    country: "Holanda (Blender)",
-    genres: ["Ficção Científica", "Ação"],
-    cast: "Derek de Lint, Sergio Hasselbaink",
-    duration: "12 min (Completo)",
-    colors: ["#06b6d4", "#0f172a"],
-    videoUrl: "https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov",
-    synopsis: "Em uma Amsterdã futurista tomada por robôs, um grupo de cientistas e guerreiros tenta reviver uma antiga memória para salvar o mundo."
-  },
-  {
-    id: "big-buck-bunny-livre",
-    title: "Big Buck Bunny (Animação Completa)",
-    type: "filme",
-    year: 2008,
-    rating: 8.7,
-    popularity: 92,
-    quality: "HD",
-    audio: "Áudio Real",
-    country: "Holanda (Blender)",
-    genres: ["Animação", "Comédia"],
-    cast: "Blender Foundation",
-    duration: "10 min (Completo)",
-    colors: ["#22c55e", "#14532d"],
-    videoUrl: "https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c0/Big_Buck_Bunny_4K.webm/Big_Buck_Bunny_4K.webm.480p.vp9.webm",
-    synopsis: "Um coelho gigante e pacífico decide dar uma lição divertida em três roedores valentões que perturbam a floresta."
-  },
-  {
-    id: "elephants-dream-livre",
-    title: "Sintel Trailer HD (MP4 Teste Rápido)",
-    type: "filme",
-    year: 2010,
-    rating: 8.5,
-    popularity: 90,
-    quality: "HD",
-    audio: "Áudio Real",
-    country: "Holanda (W3C)",
-    genres: ["Animação", "Ficção Científica"],
-    cast: "Halina Reijn",
-    duration: "1 min (MP4 Direto)",
-    colors: ["#a855f7", "#1e1b4b"],
-    videoUrl: "https://media.w3.org/2010/05/sintel/trailer.mp4",
-    synopsis: "Dois personagens exploram uma máquina gigantesca e surreal onde cada sala revela novos mistérios."
-  },
   {
     id: "interestelar",
     title: "Interestelar",

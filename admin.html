@@ -104,6 +104,21 @@
 
     <!-- Painel -->
     <div id="admin-panel" class="hidden">
+      <section class="card" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+        <div>
+          <h2 style="margin-bottom:4px;">💾 Backup de Segurança</h2>
+          <p class="hint" style="margin-top:0;">Salve uma cópia dos seus clientes e conteúdos no seu dispositivo para restaurar se o servidor reiniciar.</p>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+          <button type="button" id="export-backup-btn" class="btn btn-primary">⬇ Baixar Backup</button>
+          <label class="btn btn-ghost" style="margin:0;cursor:pointer;">
+            ⬆ Restaurar Backup
+            <input type="file" id="import-backup-input" accept=".json,application/json" class="hidden" />
+          </label>
+        </div>
+        <p id="backup-msg" class="status-msg" style="width:100%;margin-top:4px;"></p>
+      </section>
+
       <section class="card">
         <h2>+ Adicionar / Atualizar Conteúdo Privado</h2>
         <form id="item-form">
@@ -444,6 +459,49 @@
       formMsg.textContent = "";
     };
     document.getElementById("refresh-items-btn").onclick = loadItems;
+
+    const backupMsg = document.getElementById("backup-msg");
+    document.getElementById("export-backup-btn").onclick = async () => {
+      backupMsg.textContent = "";
+      const res = await fetch("/api/admin/backup", {
+        headers: { Authorization: "Bearer " + token }
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `topcine-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      backupMsg.className = "status-msg ok";
+      backupMsg.textContent = `Backup baixado (${(data.clients || []).length} clientes e ${(data.items || []).length} conteúdos)!`;
+    };
+
+    document.getElementById("import-backup-input").onchange = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      backupMsg.textContent = "";
+      try {
+        const parsed = JSON.parse(await file.text());
+        const res = await fetch("/api/admin/backup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+          body: JSON.stringify(parsed)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Erro ao restaurar");
+        backupMsg.className = "status-msg ok";
+        backupMsg.textContent = `Backup restaurado: ${data.clientsCount} clientes e ${data.itemsCount} conteúdos!`;
+        loadItems();
+        loadClients();
+      } catch (err) {
+        backupMsg.className = "status-msg err";
+        backupMsg.textContent = err.message || "Arquivo de backup inválido.";
+      }
+      e.target.value = "";
+    };
     logoutBtn.onclick = () => {
       token = "";
       localStorage.removeItem(TOKEN_KEY);

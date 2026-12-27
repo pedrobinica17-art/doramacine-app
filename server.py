@@ -261,6 +261,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return
             self.send_json(200, {"clients": load_clients()})
             return
+        if parsed.path == "/api/admin/backup":
+            if not self.is_admin_authorized():
+                self.send_json(401, {"error": "Nao autorizado"})
+                return
+            self.send_json(200, {
+                "items": load_private_catalog(),
+                "clients": load_clients(),
+                "exportedAt": int(time.time()),
+            })
+            return
         super().do_GET()
 
     def do_POST(self):
@@ -384,6 +394,28 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 clients.insert(0, new_client)
             save_clients(clients)
             self.send_json(200, {"ok": True, "client": new_client})
+            return
+
+        if parsed.path == "/api/admin/backup":
+            if not self.is_admin_authorized():
+                self.send_json(401, {"error": "Nao autorizado"})
+                return
+            try:
+                body = self.read_json_body() or {}
+            except Exception:
+                self.send_json(400, {"error": "JSON invalido"})
+                return
+            items = body.get("items")
+            clients = body.get("clients")
+            if isinstance(items, list):
+                save_private_catalog(items)
+            if isinstance(clients, list):
+                save_clients(clients)
+            self.send_json(200, {
+                "ok": True,
+                "itemsCount": len(items) if isinstance(items, list) else 0,
+                "clientsCount": len(clients) if isinstance(clients, list) else 0,
+            })
             return
 
         self.send_json(404, {"error": "Rota nao encontrada"})

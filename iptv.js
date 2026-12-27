@@ -21,31 +21,73 @@
       epgUrl: ""
     },
     {
-      id: "preset-kr",
-      name: "🇰🇷 Coreia do Sul (K-TV)",
-      desc: "Canais coreanos de variedades, música e notícias",
-      url: "https://iptv-org.github.io/iptv/countries/kr.m3u",
-      epgUrl: ""
-    },
-    {
-      id: "preset-movies",
-      name: "🎬 Filmes & Séries (Global)",
-      desc: "Canais gratuitos de filmes e entretenimento",
-      url: "https://iptv-org.github.io/iptv/categories/movies.m3u",
-      epgUrl: ""
-    },
-    {
-      id: "preset-anime",
-      name: "✨ Animação & Animes",
-      desc: "Canais de animação e cultura pop",
-      url: "https://iptv-org.github.io/iptv/categories/animation.m3u",
+      id: "preset-sports",
+      name: "⚽ Esportes ao Vivo",
+      desc: "Canais gratuitos de esportes e competições",
+      url: "https://iptv-org.github.io/iptv/categories/sports.m3u",
       epgUrl: ""
     },
     {
       id: "preset-news",
-      name: "📰 Notícias Mundiais",
-      desc: "Principais redes de notícias ao vivo",
+      name: "📰 Notícias ao Vivo",
+      desc: "Principais redes de notícias do Brasil e do mundo",
       url: "https://iptv-org.github.io/iptv/categories/news.m3u",
+      epgUrl: ""
+    },
+    {
+      id: "preset-movies",
+      name: "🎬 Filmes & Entretenimento (TV)",
+      desc: "Canais de TV gratuitos de filmes e séries",
+      url: "https://iptv-org.github.io/iptv/categories/movies.m3u",
+      epgUrl: ""
+    },
+    {
+      id: "preset-music",
+      name: "🎵 Música & Clipes",
+      desc: "Canais musicais e shows ao vivo",
+      url: "https://iptv-org.github.io/iptv/categories/music.m3u",
+      epgUrl: ""
+    },
+    {
+      id: "preset-anime",
+      name: "✨ Animação & Infantil",
+      desc: "Canais de animação, desenhos e cultura pop",
+      url: "https://iptv-org.github.io/iptv/categories/animation.m3u",
+      epgUrl: ""
+    },
+    {
+      id: "preset-docs",
+      name: "🌍 Documentários & Cultura",
+      desc: "Canais educativos, ciência e documentários",
+      url: "https://iptv-org.github.io/iptv/categories/documentary.m3u",
+      epgUrl: ""
+    },
+    {
+      id: "preset-entertainment",
+      name: "🎭 Entretenimento & Variedades",
+      desc: "Canais de variedades, talk shows e cultura pop",
+      url: "https://iptv-org.github.io/iptv/categories/entertainment.m3u",
+      epgUrl: ""
+    },
+    {
+      id: "preset-kids",
+      name: "🧸 Infantil & Família",
+      desc: "Canais infantis e programação para toda a família",
+      url: "https://iptv-org.github.io/iptv/categories/kids.m3u",
+      epgUrl: ""
+    },
+    {
+      id: "preset-lifestyle",
+      name: "🍳 Estilo de Vida & Culinária",
+      desc: "Gastronomia, viagens, casa e bem-estar",
+      url: "https://iptv-org.github.io/iptv/categories/lifestyle.m3u",
+      epgUrl: ""
+    },
+    {
+      id: "preset-classic",
+      name: "🎞️ Clássicos da TV",
+      desc: "Canais dedicados a filmes e séries clássicas",
+      url: "https://iptv-org.github.io/iptv/categories/classic.m3u",
       epgUrl: ""
     }
   ];
@@ -1117,13 +1159,15 @@
       if (state.currentChannel) playChannel(state.currentChannel);
     };
 
-    els.nextChBtn.onclick = () => {
+    function playAdjacentChannel(step = 1) {
       const list = getFilteredChannels();
       if (!list.length) return;
       const idx = state.currentChannel ? list.findIndex((c) => c.id === state.currentChannel.id) : -1;
-      const next = list[(idx + 1) % list.length];
-      if (next) playChannel(next);
-    };
+      const targetIdx = idx === -1 ? 0 : (idx + step + list.length) % list.length;
+      if (list[targetIdx]) playChannel(list[targetIdx]);
+    }
+
+    els.nextChBtn.onclick = () => playAdjacentChannel(1);
 
     els.nowFavBtn.onclick = () => {
       if (state.currentChannel) toggleFavorite(state.currentChannel);
@@ -1170,6 +1214,38 @@
         document.exitFullscreen?.();
       }
     };
+
+    // Navegação rápida no topo (TV ao Vivo, Favoritos, Recentes)
+    document.querySelectorAll("[data-tv-nav]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        if (btn.tagName === "A") e.preventDefault();
+        const target = btn.dataset.tvNav;
+        document.querySelectorAll(".nav-btn[data-tv-nav]").forEach((b) => {
+          b.classList.toggle("active", b.dataset.tvNav === target);
+        });
+        if (target === "favs") state.activeGroup = "__FAVS__";
+        else if (target === "recents") state.activeGroup = "__RECENTS__";
+        else state.activeGroup = "__ALL__";
+        renderGroups();
+        renderChannels();
+      });
+    });
+
+    // Atalhos de teclado estilo Smart TV (PageUp/PageDown para trocar canal, M mudo, F tela cheia)
+    document.addEventListener("keydown", (e) => {
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
+      if (e.key === "PageDown" || (e.key === "ArrowDown" && e.altKey)) {
+        e.preventDefault();
+        playAdjacentChannel(1);
+      } else if (e.key === "PageUp" || (e.key === "ArrowUp" && e.altKey)) {
+        e.preventDefault();
+        playAdjacentChannel(-1);
+      } else if (e.key.toLowerCase() === "m") {
+        els.muteBtn.click();
+      } else if (e.key.toLowerCase() === "f") {
+        els.fsBtn.click();
+      }
+    });
   }
 
   async function activate() {
@@ -1220,4 +1296,8 @@
   }
 
   window.IPTVApp = { activate, deactivate, getVodCatalog, fetchXtreamSeriesSeasons };
+
+  document.addEventListener("DOMContentLoaded", () => {
+    activate();
+  });
 })();

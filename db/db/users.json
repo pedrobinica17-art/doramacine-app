@@ -7,5 +7,14 @@
     "status": "ativo",
     "access_code": "ADMIN123",
     "expires_at": "2030-12-31"
+  },
+  {
+    "id": "usr-43a898",
+    "name": "josemi",
+    "email": "josemilima19@bol.com.br",
+    "plan": "Mensal 4K",
+    "status": "ativo",
+    "access_code": "E7DDC3",
+    "expires_at": "2027-01-26"
   }
 ]

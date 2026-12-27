@@ -1,11 +1,25 @@
 (() => {
   const BASE_CATALOG = window.MEDIA_CATALOG || [];
-  const CUSTOM_URLS_KEY = "doramacine_custom_urls_v1";
-  let customUrls = JSON.parse(localStorage.getItem(CUSTOM_URLS_KEY) || "{}");
+  let adminCatalog = [];
 
   function getCatalog() {
     const vod = window.IPTVApp?.getVodCatalog ? window.IPTVApp.getVodCatalog() : [];
-    return [...vod, ...BASE_CATALOG];
+    return [...adminCatalog, ...vod, ...BASE_CATALOG];
+  }
+
+  async function loadAdminCatalog() {
+    try {
+      const res = await fetch("/api/catalog", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.items)) {
+        adminCatalog = data.items;
+        renderGenreChips();
+        renderAll();
+      }
+    } catch {
+      // Silencioso se offline
+    }
   }
 
   // Estado da aplicação
@@ -602,8 +616,7 @@
     els.playerVisual.style.backgroundImage = `url("${item.posterUrl || createArtwork(item, "banner")}")`;
     els.nextEpBtn.classList.toggle("hidden", !hasNext);
 
-    const customKey = epObj ? `${item.id}_s${state.player.season}_e${state.player.epNum}` : item.id;
-    const videoUrl = epObj?.videoUrl || item.videoUrl || customUrls[customKey] || "";
+    const videoUrl = epObj?.videoUrl || item.videoUrl || "";
 
     els.playerOverlay.classList.remove("hidden");
 
@@ -617,8 +630,7 @@
       els.vodVideo.classList.add("hidden");
       els.playerVisual.classList.remove("hidden");
       els.vodUrlPrompt.classList.remove("hidden");
-      els.vodCustomUrl.value = "";
-      els.vodUrlMsg.textContent = `Para assistir "${item.title}", cole uma URL .mp4/.m3u8 abaixo ou importe uma lista M3U/Xtream com VOD na aba Canais ao Vivo.`;
+      els.vodUrlMsg.textContent = `O vídeo de "${item.title}" estará disponível em breve no TOP-CINE.`;
       updatePlayerUI();
     }
   }
@@ -771,17 +783,6 @@
         document.exitFullscreen?.();
       }
     });
-    els.vodLoadUrlBtn.onclick = () => {
-      const url = els.vodCustomUrl.value.trim();
-      if (!url || !state.activeItem) return showToast("Cole uma URL válida (.mp4 ou .m3u8).");
-      const key = state.player.epNum
-        ? `${state.activeItem.id}_s${state.player.season}_e${state.player.epNum}`
-        : state.activeItem.id;
-      customUrls[key] = url;
-      localStorage.setItem(CUSTOM_URLS_KEY, JSON.stringify(customUrls));
-      loadVodUrl(url, state.activeItem);
-      showToast("URL salva e reproduzindo!");
-    };
     els.playerAudioSelect.onchange = updatePlayerUI;
     els.nextEpBtn.onclick = () => {
       if (state.activeItem && state.player.epNum) {
@@ -877,6 +878,20 @@
     resetHeroTimer();
     bindEvents();
     renderAll();
+    loadAdminCatalog();
+
+    // Sincronizar barra inferior mobile
+    document.querySelectorAll(".mobile-nav-btn[data-category]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cat = btn.dataset.category;
+        const targetBtn = document.querySelector(`.nav-btn[data-category="${cat}"]`);
+        if (targetBtn) targetBtn.click();
+        document.querySelectorAll(".mobile-nav-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.category === cat);
+        });
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    });
   }
 
   window.refreshDoramaCatalog = () => {

@@ -314,11 +314,7 @@
           [Legenda PT-BR ativa] Aproveite sua sessão no TOP-CINE!
         </div>
         <div class="vod-url-prompt hidden" id="vod-url-prompt">
-          <p id="vod-url-msg">Este título do catálogo ainda não tem uma URL de vídeo vinculada.</p>
-          <div class="vod-url-row">
-            <input type="url" id="vod-custom-url" placeholder="Cole uma URL .mp4 ou .m3u8 (ou importe sua lista IPTV/Xtream)" />
-            <button class="btn btn-primary btn-sm" id="vod-load-url-btn">▶ Reproduzir</button>
-          </div>
+          <p id="vod-url-msg">O vídeo estará disponível em breve no TOP-CINE.</p>
         </div>
       </div>
     </div>
@@ -441,6 +437,15 @@
       <p>Seu catálogo pessoal de Filmes, Doramas, Séries e TV ao Vivo — Feito para maratonar.</p>
     </div>
   </footer>
+
+  <!-- Barra de Navegação Mobile -->
+  <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Navegação Mobile">
+    <button class="mobile-nav-btn active" data-category="inicio"><span>🏠</span><small>Início</small></button>
+    <button class="mobile-nav-btn" data-category="filmes"><span>🎬</span><small>Filmes</small></button>
+    <button class="mobile-nav-btn" data-category="doramas"><span>🌸</span><small>Doramas</small></button>
+    <button class="mobile-nav-btn" data-category="canais"><span>📡</span><small>TV</small></button>
+    <button class="mobile-nav-btn" data-category="minha-lista"><span>★</span><small>Lista</small></button>
+  </nav>
 
   <script src="data.js"></script>
   <script src="iptv.js"></script>

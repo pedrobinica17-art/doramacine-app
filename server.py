@@ -3,6 +3,12 @@ import socketserver
 import os
 import re
 import ssl
+import json
+import hmac
+import hashlib
+import time
+import threading
+import uuid
 import urllib.request
 import urllib.parse
 import urllib.error
@@ -10,6 +16,11 @@ import urllib.error
 PORT = int(os.environ.get("PORT", 8080))
 HOST = "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1"
 DIRECTORY = os.path.dirname(os.path.abspath(__file__))
+CATALOG_FILE = os.path.join(DIRECTORY, "private_catalog.json")
+CATALOG_LOCK = threading.Lock()
+
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "topcine2026")
+ADMIN_SECRET = (os.environ.get("ADMIN_SECRET") or f"topcine-secret-{ADMIN_PASSWORD}").encode("utf-8")
 
 # Contexto SSL permissivo para streams IPTV com certificados auto-assinados
 SSL_CTX = ssl.create_default_context()
@@ -58,6 +69,40 @@ def rewrite_m3u8(text, base_url, ua="", ref=""):
     return "\n".join(out)
 
 
+def load_private_catalog():
+    with CATALOG_LOCK:
+        if not os.path.exists(CATALOG_FILE):
+            return []
+        try:
+            with open(CATALOG_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                return data if isinstance(data, list) else []
+        except Exception:
+            return []
+
+
+def save_private_catalog(items):
+    with CATALOG_LOCK:
+        with open(CATALOG_FILE, "w", encoding="utf-8") as f:
+            json.dump(items, f, ensure_ascii=False, indent=2)
+
+
+def make_admin_token():
+    exp = str(int(time.time()) + 86400 * 7)
+    sig = hmac.new(ADMIN_SECRET, exp.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{exp}.{sig}"
+
+
+def verify_admin_token(token):
+    if not token or "." not in token:
+        return False
+    exp, sig = token.split(".", 1)
+    if not exp.isdigit() or int(exp) < int(time.time()):
+        return False
+    expected = hmac.new(ADMIN_SECRET, exp.encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig, expected)
+
+
 class ThreadingTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
     allow_reuse_address = True
     daemon_threads = True
@@ -73,9 +118,31 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, HEAD, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "*")
         super().end_headers()
+
+    def send_json(self, status, payload):
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def read_json_body(self):
+        length = int(self.headers.get("Content-Length", "0") or 0)
+        if length <= 0 or length > 2_000_000:
+            return None
+        raw = self.rfile.read(length)
+        return json.loads(raw.decode("utf-8"))
+
+    def is_admin_authorized(self):
+        auth = self.headers.get("Authorization", "")
+        if auth.startswith("Bearer "):
+            return verify_admin_token(auth[7:].strip())
+        return False
 
     def do_OPTIONS(self):
         self.send_response(204)
@@ -83,16 +150,114 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/private_catalog.json":
+            self.send_error(403, "Acesso negado")
+            return
+        if parsed.path == "/admin":
+            self.path = "/admin.html"
+            super().do_GET()
+            return
         if parsed.path == "/api/proxy":
             self.handle_proxy(parsed)
             return
         if parsed.path == "/api/health":
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(b'{"ok":true,"proxy":true}')
+            self.send_json(200, {"ok": True, "proxy": True})
+            return
+        if parsed.path == "/api/catalog":
+            items = load_private_catalog()
+            public_items = []
+            for item in items:
+                clean = {k: v for k, v in item.items() if k != "videoUrl"}
+                clean["videoUrl"] = f"/api/stream/{item['id']}" if item.get("videoUrl") else ""
+                public_items.append(clean)
+            self.send_json(200, {"items": public_items})
+            return
+        if parsed.path.startswith("/api/stream/"):
+            item_id = parsed.path[len("/api/stream/"):].strip("/")
+            items = load_private_catalog()
+            match = next((x for x in items if x.get("id") == item_id), None)
+            if not match or not match.get("videoUrl"):
+                self.send_error(404, "Stream nao encontrado")
+                return
+            self.stream_target(match["videoUrl"], rewrite=True)
+            return
+        if parsed.path == "/api/admin/items":
+            if not self.is_admin_authorized():
+                self.send_json(401, {"error": "Nao autorizado"})
+                return
+            self.send_json(200, {"items": load_private_catalog()})
             return
         super().do_GET()
+
+    def do_POST(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/api/admin/login":
+            try:
+                body = self.read_json_body() or {}
+            except Exception:
+                self.send_json(400, {"error": "JSON invalido"})
+                return
+            if hmac.compare_digest(str(body.get("password", "")), ADMIN_PASSWORD):
+                self.send_json(200, {"ok": True, "token": make_admin_token()})
+            else:
+                self.send_json(401, {"error": "Senha incorreta"})
+            return
+
+        if parsed.path == "/api/admin/items":
+            if not self.is_admin_authorized():
+                self.send_json(401, {"error": "Nao autorizado"})
+                return
+            try:
+                body = self.read_json_body() or {}
+            except Exception:
+                self.send_json(400, {"error": "JSON invalido"})
+                return
+            title = str(body.get("title", "")).strip()
+            video_url = str(body.get("videoUrl", "")).strip()
+            if not title or not (video_url.startswith("http://") or video_url.startswith("https://")):
+                self.send_json(400, {"error": "Titulo e URL http(s) valida sao obrigatorios"})
+                return
+            items = load_private_catalog()
+            item_id = str(body.get("id") or "").strip() or f"adm-{uuid.uuid4().hex[:10]}"
+            new_item = {
+                "id": item_id,
+                "title": title,
+                "type": body.get("type") if body.get("type") in ("filme", "dorama", "serie") else "filme",
+                "year": int(body.get("year") or 2026),
+                "rating": float(body.get("rating") or 8.5),
+                "duration": str(body.get("duration") or "HD"),
+                "country": str(body.get("country") or "Internacional"),
+                "genres": body.get("genres") if isinstance(body.get("genres"), list) and body.get("genres") else ["Destaque"],
+                "synopsis": str(body.get("synopsis") or "Disponível no TOP-CINE."),
+                "posterUrl": str(body.get("posterUrl") or "").strip(),
+                "videoUrl": video_url,
+                "badge": str(body.get("badge") or "TOP").strip(),
+                "addedAt": int(time.time()),
+            }
+            existing_idx = next((i for i, x in enumerate(items) if x.get("id") == item_id), None)
+            if existing_idx is not None:
+                items[existing_idx] = new_item
+            else:
+                items.insert(0, new_item)
+            save_private_catalog(items)
+            self.send_json(200, {"ok": True, "item": new_item})
+            return
+
+        self.send_json(404, {"error": "Rota nao encontrada"})
+
+    def do_DELETE(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path.startswith("/api/admin/items/"):
+            if not self.is_admin_authorized():
+                self.send_json(401, {"error": "Nao autorizado"})
+                return
+            item_id = parsed.path[len("/api/admin/items/"):].strip("/")
+            items = load_private_catalog()
+            filtered = [x for x in items if x.get("id") != item_id]
+            save_private_catalog(filtered)
+            self.send_json(200, {"ok": True, "deleted": len(items) - len(filtered)})
+            return
+        self.send_json(404, {"error": "Rota nao encontrada"})
 
     def handle_proxy(self, parsed):
         qs = urllib.parse.parse_qs(parsed.query)
@@ -100,6 +265,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         ua = qs.get("ua", [""])[0] or DEFAULT_UA
         ref = qs.get("ref", [""])[0]
         rewrite = qs.get("rewrite", ["0"])[0] == "1"
+        self.stream_target(target_url, ua=ua, ref=ref, rewrite=rewrite)
+
+    def stream_target(self, target_url, ua="", ref="", rewrite=True):
+        ua = ua or DEFAULT_UA
 
         if not target_url or not (target_url.startswith("http://") or target_url.startswith("https://")):
             self.send_error(400, "URL invalida")
@@ -134,7 +303,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     raw = resp.read()
                     text = raw.decode("utf-8", errors="replace")
                     if "#EXTM3U" in text or "#EXTINF" in text or "#EXT-X-" in text:
-                        rewritten = rewrite_m3u8(text, final_url, qs.get("ua", [""])[0], ref)
+                        rewritten = rewrite_m3u8(text, final_url, ua, ref)
                         data = rewritten.encode("utf-8")
                         self.send_response(status)
                         self.send_header("Content-Type", "application/vnd.apple.mpegurl; charset=utf-8")

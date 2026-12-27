@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DoramaCine — Filmes, Doramas e Séries</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#e50914" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+</head>
+<body>
+  <!-- Barra de Navegação -->
+  <header class="navbar" id="navbar">
+    <div class="nav-left">
+      <a href="#" class="logo" data-nav="inicio">
+        <span class="logo-icon">▶</span>
+        <span class="logo-text">Dorama<span>Cine</span></span>
+      </a>
+      <nav class="nav-links" id="nav-links">
+        <button class="nav-btn active" data-category="inicio">Início</button>
+        <button class="nav-btn" data-category="filmes">Filmes</button>
+        <button class="nav-btn" data-category="filmes-livres">Filmes Livres</button>
+        <button class="nav-btn" data-category="doramas">Doramas</button>
+        <button class="nav-btn" data-category="series">Séries</button>
+        <button class="nav-btn" data-category="tv-m3u">TV / Listas M3U</button>
+        <button class="nav-btn" data-category="meus-videos">Meus Vídeos</button>
+        <button class="nav-btn" data-category="minha-lista">Minha Lista <span class="badge-count" id="watchlist-count">0</span></button>
+      </nav>
+    </div>
+
+    <div class="nav-right">
+      <div class="search-box">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"></circle>
+          <path d="m21 21-4.3-4.3"></path>
+        </svg>
+        <input type="text" id="search-input" placeholder="Buscar filmes, doramas, séries, gêneros..." autocomplete="off" />
+        <button class="clear-search hidden" id="clear-search" title="Limpar busca">✕</button>
+      </div>
+      <a href="admin/admin.html" id="admin-nav-btn" class="btn btn-ghost hidden" style="padding:7px 14px;font-size:0.84rem;text-decoration:none;" title="Abrir Painel Administrativo">⚙️ Admin</a>
+      <div class="profile-pill" title="Assinante Conectado">
+        <span class="avatar" id="user-avatar">DC</span>
+        <span class="profile-name" id="user-display-name">Você</span>
+        <button id="logout-btn" class="text-btn hidden" style="margin-left:6px;font-size:0.78rem;color:#f87171;">Sair</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Conteúdo Principal -->
+  <main id="main-content">
+    <!-- Hero Destaque -->
+    <section class="hero" id="hero-section">
+      <div class="hero-backdrop" id="hero-backdrop"></div>
+      <div class="hero-gradient"></div>
+      <div class="hero-content">
+        <div class="hero-badges" id="hero-badges"></div>
+        <h1 class="hero-title" id="hero-title">Carregando...</h1>
+        <p class="hero-meta" id="hero-meta"></p>
+        <p class="hero-desc" id="hero-desc"></p>
+        <div class="hero-actions">
+          <button class="btn btn-primary" id="hero-play-btn">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M8 5v14l11-7z"/></svg>
+            Assistir Agora
+          </button>
+          <button class="btn btn-secondary" id="hero-list-btn">
+            + Minha Lista
+          </button>
+          <button class="btn btn-ghost" id="hero-info-btn">
+            ⓘ Mais Detalhes
+          </button>
+        </div>
+      </div>
+      <div class="hero-indicators" id="hero-indicators"></div>
+    </section>
+
+    <!-- Barra de Filtros -->
+    <section class="filters-bar container" id="filters-bar">
+      <div class="genre-chips" id="genre-chips">
+        <!-- Preenchido via JS -->
+      </div>
+      <div class="sort-control">
+        <label for="sort-select">Ordenar:</label>
+        <select id="sort-select">
+          <option value="popular">Mais Populares</option>
+          <option value="rating">Melhor Avaliados</option>
+          <option value="recent">Mais Recentes</option>
+          <option value="az">A - Z</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- Seções de Catálogo (Modo Início) -->
+    <div class="catalog-sections container" id="catalog-sections">
+      <!-- Continuar Assistindo -->
+      <section class="shelf hidden" id="continue-watching-section">
+        <div class="shelf-header">
+          <h2>▶ Continuar Assistindo</h2>
+          <button class="text-btn" id="clear-history-btn">Limpar histórico</button>
+        </div>
+        <div class="cards-row" id="continue-watching-row"></div>
+      </section>
+
+      <!-- Filmes Completos Livres -->
+      <section class="shelf" id="free-movies-shelf">
+        <div class="shelf-header">
+          <h2>🎬 Filmes Completos (Livres)</h2>
+          <button class="text-btn" data-jump="filmes-livres">Ver todos →</button>
+        </div>
+        <div class="cards-row" id="free-movies-row"></div>
+      </section>
+
+      <!-- Meus Vídeos Locais (Disco H) -->
+      <section class="shelf" id="local-videos-shelf">
+        <div class="shelf-header">
+          <h2>📁 Meus Vídeos no Disco H</h2>
+          <div style="display:flex;gap:10px;align-items:center;">
+            <button class="btn btn-secondary" id="open-local-file-btn" style="padding:7px 14px;font-size:0.84rem;">+ Abrir vídeo do PC</button>
+            <button class="text-btn" id="refresh-local-btn">Atualizar lista</button>
+          </div>
+        </div>
+        <div class="cards-row" id="local-videos-row"></div>
+      </section>
+
+      <!-- Em Alta -->
+      <section class="shelf" id="trending-section">
+        <div class="shelf-header">
+          <h2>🔥 Em Alta Hoje</h2>
+        </div>
+        <div class="cards-row" id="trending-row"></div>
+      </section>
+
+      <!-- Doramas Populares -->
+      <section class="shelf" id="doramas-shelf">
+        <div class="shelf-header">
+          <h2>🌸 Doramas Imperdíveis</h2>
+          <button class="text-btn" data-jump="doramas">Ver todos →</button>
+        </div>
+        <div class="cards-row" id="doramas-row"></div>
+      </section>
+
+      <!-- Filmes em Destaque -->
+      <section class="shelf" id="filmes-shelf">
+        <div class="shelf-header">
+          <h2>🎬 Filmes Aclamados</h2>
+          <button class="text-btn" data-jump="filmes">Ver todos →</button>
+        </div>
+        <div class="cards-row" id="filmes-row"></div>
+      </section>
+
+      <!-- Séries Viciantes -->
+      <section class="shelf" id="series-shelf">
+        <div class="shelf-header">
+          <h2>📺 Séries para Maratonar</h2>
+          <button class="text-btn" data-jump="series">Ver todas →</button>
+        </div>
+        <div class="cards-row" id="series-row"></div>
+      </section>
+    </div>
+
+    <!-- Grade Filtrada (Quando busca, escolhe aba ou gênero) -->
+    <section class="filtered-view container hidden" id="filtered-view">
+      <!-- Painel Player Aberto M3U / M3U8 (visível na aba tv-m3u) -->
+      <div class="m3u-panel hidden" id="m3u-panel" style="background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:20px;margin-bottom:24px;">
+        <h3 style="margin-bottom:8px;">📡 Player Aberto (HLS .m3u8 / Lista .m3u)</h3>
+        <p style="color:var(--text-secondary);font-size:0.9rem;margin-bottom:14px;">Cole um link de stream <code>.m3u8</code> para assistir ao vivo ou importe uma lista <code>.m3u</code> do seu computador.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+          <input type="text" id="m3u-url-input" placeholder="Cole aqui o link .m3u8 ou .mp4 (ex: https://.../stream.m3u8)" style="flex:1;min-width:240px;background:var(--bg-elevated);border:1px solid var(--border);color:var(--text-primary);padding:10px 14px;border-radius:8px;outline:none;" />
+          <button class="btn btn-primary" id="play-m3u-url-btn">▶ Reproduzir Link</button>
+          <button class="btn btn-secondary" id="import-m3u-file-btn">📂 Importar Lista .m3u</button>
+          <button class="btn btn-ghost" id="clear-m3u-btn">Limpar Lista</button>
+        </div>
+        <input type="file" id="m3u-file-input" accept=".m3u,.m3u8,text/plain" class="hidden" />
+      </div>
+
+      <div class="filtered-header">
+        <h2 id="filtered-title">Resultados</h2>
+        <span class="result-count" id="result-count">0 títulos</span>
+      </div>
+      <div class="cards-grid" id="filtered-grid"></div>
+      <div class="empty-state hidden" id="empty-state">
+        <div class="empty-icon">🎞️</div>
+        <h3>Nenhum título encontrado</h3>
+        <p>Tente buscar por outro nome, gênero ou limpe os filtros aplicados.</p>
+        <button class="btn btn-primary" id="reset-filters-btn">Mostrar tudo</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal de Detalhes -->
+  <div class="modal-backdrop hidden" id="details-modal">
+    <div class="modal-dialog" role="dialog" aria-modal="true">
+      <button class="modal-close" id="close-details-btn" aria-label="Fechar">✕</button>
+      <div class="modal-hero" id="modal-hero">
+        <div class="modal-hero-gradient"></div>
+        <div class="modal-hero-info">
+          <div class="hero-badges" id="modal-badges"></div>
+          <h2 id="modal-title">Título</h2>
+          <div class="modal-meta" id="modal-meta"></div>
+          <div class="modal-actions">
+            <button class="btn btn-primary" id="modal-play-btn">▶ Assistir</button>
+            <button class="btn btn-secondary" id="modal-list-btn">+ Minha Lista</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="modal-overview">
+          <p class="modal-synopsis" id="modal-synopsis"></p>
+          <div class="modal-details-grid">
+            <div><span class="label">Elenco:</span> <span id="modal-cast"></span></div>
+            <div><span class="label">País:</span> <span id="modal-country"></span></div>
+            <div><span class="label">Áudio:</span> <span id="modal-audio"></span></div>
+            <div><span class="label">Gêneros:</span> <span id="modal-genres"></span></div>
+          </div>
+        </div>
+
+        <!-- Lista de Episódios (para Doramas e Séries) -->
+        <div class="episodes-section hidden" id="episodes-section">
+          <div class="episodes-header">
+            <h3>Episódios</h3>
+            <select id="season-select" class="season-select"></select>
+          </div>
+          <div class="episodes-list" id="episodes-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Player de Vídeo Interativo -->
+  <div class="player-overlay hidden" id="player-overlay">
+    <div class="player-topbar">
+      <button class="btn btn-ghost" id="close-player-btn">← Voltar ao catálogo</button>
+      <div class="player-now-playing">
+        <span class="player-title" id="player-title">Título</span>
+        <span class="player-subtitle" id="player-subtitle"></span>
+      </div>
+      <div class="player-badges">
+        <span class="tag-pill">HD 1080p</span>
+      </div>
+    </div>
+
+    <div class="player-stage" id="player-stage">
+      <div class="player-visual" id="player-visual">
+        <video id="real-video-player" class="real-video hidden" controls playsinline></video>
+        <iframe id="youtube-player" class="real-video hidden" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+        <div id="player-fallback" class="player-fallback hidden">
+          <div class="player-center-icon" id="player-center-icon">▶</div>
+          <div class="player-subtitle-box" id="player-cc-box">
+            Selecione um vídeo do seu PC ou assista ao trailer oficial.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <input type="file" id="local-file-input" accept="video/*" class="hidden" />
+
+    <div class="player-controls" id="player-controls">
+      <div class="controls-row">
+        <div class="controls-left">
+          <span class="time-display" id="player-mode-label">Reprodução Real</span>
+        </div>
+        <div class="controls-right">
+          <button class="ctrl-btn" id="player-pick-file-btn">📂 Abrir arquivo .mp4 do PC</button>
+          <button class="ctrl-btn hidden" id="next-ep-btn">Próximo Ep. ⏭</button>
+          <button class="ctrl-btn" id="fullscreen-btn" title="Tela Cheia">⛶</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tela de Login do Assinante -->
+  <div class="modal-backdrop" id="login-overlay" style="z-index:500;background:rgba(5,7,11,0.96);">
+    <div style="width:100%;max-width:410px;background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:32px;box-shadow:var(--shadow-lg);">
+      <div class="logo" style="justify-content:center;margin-bottom:18px;">
+        <span class="logo-icon">▶</span>
+        <span class="logo-text">Dorama<span>Cine</span></span>
+      </div>
+      <h2 style="text-align:center;font-family:'Outfit',sans-serif;font-size:1.45rem;margin-bottom:6px;">Acesso do Assinante</h2>
+      <p style="text-align:center;color:var(--text-secondary);font-size:0.88rem;margin-bottom:22px;">Digite seu e-mail e o código/senha liberado pelo administrador.</p>
+      <form id="login-form" style="display:flex;flex-direction:column;gap:12px;">
+        <input type="email" id="login-email" required placeholder="Seu e-mail" style="background:var(--bg-elevated);border:1px solid var(--border);color:var(--text-primary);padding:12px 14px;border-radius:8px;font-size:0.95rem;outline:none;" />
+        <input type="password" id="login-code" required placeholder="Código / Senha de acesso" style="background:var(--bg-elevated);border:1px solid var(--border);color:var(--text-primary);padding:12px 14px;border-radius:8px;font-size:0.95rem;outline:none;" />
+        <div id="login-error" class="hidden" style="color:#f87171;font-size:0.84rem;text-align:center;"></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;margin-top:4px;">Entrar na Plataforma</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast de Notificação -->
+  <div class="toast hidden" id="toast"></div>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="logo">
+        <span class="logo-icon">▶</span>
+        <span class="logo-text">Dorama<span>Cine</span></span>
+      </div>
+      <p>Seu catálogo pessoal de Filmes, Doramas e Séries — Feito para maratonar.</p>
+    </div>
+  </footer>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

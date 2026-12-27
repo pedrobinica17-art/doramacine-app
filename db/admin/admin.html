@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Painel Administrativo — DoramaCine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css" />
+  <style>
+    .admin-wrap { padding: 96px 28px 60px; max-width: 1320px; margin: 0 auto; }
+    .admin-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px; margin-bottom:28px; }
+    .admin-header h1 { font-family:'Outfit',sans-serif; font-size:2rem; }
+    .stats-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:16px; margin-bottom:30px; }
+    .stat-card { background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:18px; }
+    .stat-label { color:var(--text-secondary); font-size:0.84rem; margin-bottom:6px; }
+    .stat-value { font-family:'Outfit',sans-serif; font-size:1.9rem; font-weight:800; }
+    .admin-grid { display:grid; grid-template-columns:1.05fr 1.35fr; gap:24px; align-items:start; }
+    .panel-box { background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--radius-lg); padding:24px; margin-bottom:24px; }
+    .panel-box h2 { font-family:'Outfit',sans-serif; font-size:1.25rem; margin-bottom:16px; }
+    .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .form-group { display:flex; flex-direction:column; gap:6px; margin-bottom:12px; }
+    .form-group.full { grid-column:1 / -1; }
+    .form-group label { font-size:0.84rem; color:var(--text-secondary); font-weight:600; }
+    .form-group input, .form-group select, .form-group textarea {
+      background:var(--bg-elevated); border:1px solid var(--border); color:var(--text-primary);
+      padding:10px 12px; border-radius:8px; font-size:0.9rem; font-family:inherit; outline:none;
+    }
+    .form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color:rgba(255,255,255,0.28); }
+    .admin-table { width:100%; border-collapse:collapse; font-size:0.88rem; }
+    .admin-table th, .admin-table td { text-align:left; padding:11px 10px; border-bottom:1px solid var(--border); }
+    .admin-table th { color:var(--text-muted); font-weight:600; font-size:0.78rem; text-transform:uppercase; }
+    .status-pill { padding:3px 9px; border-radius:999px; font-size:0.75rem; font-weight:700; }
+    .status-ativo { background:rgba(16,185,129,0.2); color:#6ee7b7; }
+    .status-bloqueado { background:rgba(239,68,68,0.2); color:#fca5a5; }
+    .btn-sm { padding:6px 11px; font-size:0.78rem; border-radius:6px; }
+    @media (max-width: 980px) { .admin-grid { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <header class="navbar scrolled">
+    <div class="nav-left">
+      <a href="../index.html" class="logo">
+        <span class="logo-icon">▶</span>
+        <span class="logo-text">Dorama<span>Cine</span> <small style="font-size:0.75rem;color:var(--text-secondary);font-weight:500;">ADMIN</small></span>
+      </a>
+    </div>
+    <div class="nav-right">
+      <a href="../index.html" class="btn btn-primary" style="text-decoration:none;">← Abrir Plataforma</a>
+    </div>
+  </header>
+
+  <main class="admin-wrap">
+    <div class="admin-header">
+      <div>
+        <h1>⚙️ Painel Administrativo</h1>
+        <p style="color:var(--text-secondary);">Gerencie seu catálogo de filmes, doramas, séries, canais TV (.m3u8) e assinantes.</p>
+      </div>
+    </div>
+
+    <section class="stats-grid">
+      <div class="stat-card"><div class="stat-label">Total no Catálogo</div><div class="stat-value" id="stat-total">0</div></div>
+      <div class="stat-card"><div class="stat-label">Filmes</div><div class="stat-value" id="stat-filmes">0</div></div>
+      <div class="stat-card"><div class="stat-label">Doramas</div><div class="stat-value" id="stat-doramas">0</div></div>
+      <div class="stat-card"><div class="stat-label">Séries</div><div class="stat-value" id="stat-series">0</div></div>
+      <div class="stat-card"><div class="stat-label">Streams / TV</div><div class="stat-value" id="stat-tv">0</div></div>
+      <div class="stat-card"><div class="stat-label">Assinantes Ativos</div><div class="stat-value" id="stat-users">0</div></div>
+    </section>
+
+    <div class="admin-grid">
+      <!-- Formulário Novo Título -->
+      <div>
+        <div class="panel-box">
+          <h2>➕ Cadastrar Novo Conteúdo</h2>
+          <form id="add-content-form">
+            <div class="form-grid">
+              <div class="form-group full">
+                <label for="f-title">Título *</label>
+                <input id="f-title" required placeholder="Ex: Meu Dorama Favorito" />
+              </div>
+              <div class="form-group">
+                <label for="f-type">Categoria *</label>
+                <select id="f-type">
+                  <option value="dorama">Dorama</option>
+                  <option value="filme">Filme</option>
+                  <option value="serie">Série</option>
+                  <option value="tv">Canal TV / Stream</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="f-year">Ano</label>
+                <input id="f-year" type="number" value="2025" />
+              </div>
+              <div class="form-group">
+                <label for="f-rating">Nota (0 - 10)</label>
+                <input id="f-rating" type="number" step="0.1" min="0" max="10" value="9.0" />
+              </div>
+              <div class="form-group">
+                <label for="f-quality">Qualidade</label>
+                <select id="f-quality">
+                  <option value="4K">4K</option>
+                  <option value="HD" selected>HD</option>
+                  <option value="Ao Vivo">Ao Vivo</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="f-country">País</label>
+                <input id="f-country" value="Coreia do Sul" />
+              </div>
+              <div class="form-group">
+                <label for="f-genres">Gêneros (separados por vírgula)</label>
+                <input id="f-genres" value="Romance, Drama" />
+              </div>
+              <div class="form-group full">
+                <label for="f-video-url">Link do Vídeo (.mp4, .webm ou .m3u8 HLS)</label>
+                <input id="f-video-url" placeholder="https://.../filme.mp4 ou https://.../canal.m3u8" />
+              </div>
+              <div class="form-group full">
+                <label for="f-cast">Elenco</label>
+                <input id="f-cast" placeholder="Ex: Hyun Bin, Son Ye-jin" />
+              </div>
+              <div class="form-group full">
+                <label for="f-synopsis">Sinopse</label>
+                <textarea id="f-synopsis" rows="3" placeholder="Descrição da história..."></textarea>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%;">Salvar na Plataforma</button>
+          </form>
+        </div>
+
+        <!-- Gerenciar Assinantes -->
+        <div class="panel-box">
+          <h2>👥 Cadastrar Assinante / Usuário</h2>
+          <form id="add-user-form">
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="u-name">Nome *</label>
+                <input id="u-name" required placeholder="Nome do cliente" />
+              </div>
+              <div class="form-group">
+                <label for="u-email">E-mail *</label>
+                <input id="u-email" type="email" required placeholder="cliente@email.com" />
+              </div>
+              <div class="form-group full">
+                <label for="u-plan">Plano</label>
+                <select id="u-plan">
+                  <option value="Mensal HD">Mensal HD</option>
+                  <option value="Mensal 4K">Mensal 4K</option>
+                  <option value="Anual VIP">Anual VIP</option>
+                </select>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-secondary" style="width:100%;">+ Adicionar Assinante</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Tabelas de Gestão -->
+      <div>
+        <div class="panel-box">
+          <h2>🎬 Catálogo Publicado</h2>
+          <div style="overflow-x:auto; max-height:460px; overflow-y:auto;">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Título</th>
+                  <th>Tipo</th>
+                  <th>Fonte</th>
+                  <th>Ações</th>
+                </tr>
+              </thead>
+              <tbody id="catalog-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel-box">
+          <h2>💳 Assinantes da Plataforma</h2>
+          <div style="overflow-x:auto;">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Nome / E-mail</th>
+                  <th>Plano / Validade</th>
+                  <th>Código</th>
+                  <th>Status</th>
+                  <th>Ações</th>
+                </tr>
+              </thead>
+              <tbody id="users-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel-box">
+          <h2>✉️ Envio Automático de E-mail (SMTP) &amp; Domínio</h2>
+          <form id="smtp-config-form">
+            <div class="form-grid">
+              <div class="form-group full">
+                <label for="s-public-url">Link da Plataforma (Local ou na Nuvem)</label>
+                <input id="s-public-url" placeholder="http://127.0.0.1:8080 ou https://seu-site.onrender.com" />
+              </div>
+              <div class="form-group">
+                <label for="s-host">Servidor SMTP</label>
+                <input id="s-host" value="smtp.gmail.com" />
+              </div>
+              <div class="form-group">
+                <label for="s-port">Porta</label>
+                <input id="s-port" type="number" value="587" />
+              </div>
+              <div class="form-group">
+                <label for="s-user">Seu E-mail (Remetente)</label>
+                <input id="s-user" type="email" placeholder="seuemail@gmail.com" />
+              </div>
+              <div class="form-group">
+                <label for="s-pass">Senha de App (Gmail)</label>
+                <input id="s-pass" type="password" placeholder="•••• •••• •••• ••••" />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%;">Salvar Configuração de E-mail</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div class="modal-backdrop" id="admin-login-overlay" style="z-index:500;background:rgba(5,7,11,0.97);">
+    <div style="width:100%;max-width:400px;background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:32px;box-shadow:var(--shadow-lg);">
+      <div class="logo" style="justify-content:center;margin-bottom:16px;">
+        <span class="logo-icon">▶</span>
+        <span class="logo-text">Dorama<span>Cine</span></span>
+      </div>
+      <h2 style="text-align:center;font-family:'Outfit',sans-serif;font-size:1.35rem;margin-bottom:6px;">Área Restrita — Admin</h2>
+      <p style="text-align:center;color:var(--text-secondary);font-size:0.86rem;margin-bottom:20px;">Entre com o e-mail e senha de administrador.</p>
+      <form id="admin-login-form" style="display:flex;flex-direction:column;gap:12px;">
+        <input type="email" id="admin-login-email" required placeholder="E-mail do Administrador" style="background:var(--bg-elevated);border:1px solid var(--border);color:var(--text-primary);padding:12px 14px;border-radius:8px;font-size:0.95rem;outline:none;" />
+        <input type="password" id="admin-login-code" required placeholder="Senha de Administrador" style="background:var(--bg-elevated);border:1px solid var(--border);color:var(--text-primary);padding:12px 14px;border-radius:8px;font-size:0.95rem;outline:none;" />
+        <div id="admin-login-error" class="hidden" style="color:#f87171;font-size:0.84rem;text-align:center;"></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Entrar no Painel</button>
+      </form>
+      <div style="text-align:center;margin-top:14px;">
+        <a href="../index.html" style="color:var(--text-muted);font-size:0.82rem;text-decoration:none;">← Voltar para a Plataforma</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="../data.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

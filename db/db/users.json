@@ -1,0 +1,11 @@
+[
+  {
+    "id": "usr-1",
+    "name": "Josemi (Admin)",
+    "email": "josemilima23@gmail.com",
+    "plan": "Admin",
+    "status": "ativo",
+    "access_code": "ADMIN123",
+    "expires_at": "2030-12-31"
+  }
+]

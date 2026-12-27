@@ -124,7 +124,14 @@ def verify_client_token(token):
     if not hmac.compare_digest(sig, expected):
         return False
     clients = load_clients()
-    return any(c.get("username") == username and c.get("active", True) for c in clients)
+    today_str = time.strftime("%Y-%m-%d")
+    for c in clients:
+        if c.get("username") == username and c.get("active", True):
+            due = str(c.get("dueDate") or "").strip()
+            if due and due < today_str:
+                return False
+            return True
+    return False
 
 
 def make_admin_token():
@@ -334,6 +341,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if not match:
                 self.send_json(401, {"error": "Login ou codigo invalido"})
                 return
+            due = str(match.get("dueDate") or "").strip()
+            if due and due < time.strftime("%Y-%m-%d"):
+                self.send_json(403, {"error": "Mensalidade vencida. Entre em contato para renovar."})
+                return
             self.send_json(200, {"ok": True, "username": match["username"], "token": make_client_token(match["username"])})
             return
 
@@ -353,10 +364,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return
             clients = load_clients()
             client_id = str(body.get("id") or "").strip() or f"cli-{uuid.uuid4().hex[:8]}"
+            default_due = time.strftime("%Y-%m-%d", time.localtime(time.time() + 30 * 86400))
+            due_date = str(body.get("dueDate") or "").strip() or default_due
+            monthly_fee = str(body.get("monthlyFee") or "35.00").strip()
             new_client = {
                 "id": client_id,
                 "username": username,
                 "code": code,
+                "monthlyFee": monthly_fee,
+                "dueDate": due_date,
                 "active": bool(body.get("active", True)),
                 "createdAt": int(time.time()),
             }

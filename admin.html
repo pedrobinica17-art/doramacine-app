@@ -171,8 +171,8 @@
       </section>
 
       <section class="card">
-        <h2>👥 Acessos de Clientes (Login + Código)</h2>
-        <p class="hint" style="margin-bottom:14px;">Crie um login e um código para cada cliente. O cliente precisará digitar esses dados manualmente para entrar no TOP-CINE.</p>
+        <h2>👥 Acessos de Clientes (Login + Código + Mensalidade 30d)</h2>
+        <p class="hint" style="margin-bottom:14px;">Cada acesso vence automaticamente em <strong>30 dias</strong> (bloqueio automático após o vencimento). Clique em <strong>Renovar +30d</strong> quando o cliente pagar.</p>
         <form id="client-form" style="margin-bottom:16px;">
           <div class="grid-2">
             <div>
@@ -185,6 +185,16 @@
                 <input type="text" id="client-code" placeholder="Ex: 482910" required />
                 <button type="button" id="gen-code-btn" class="btn btn-ghost" title="Gerar código aleatório">🎲 Gerar</button>
               </div>
+            </div>
+          </div>
+          <div class="grid-2" style="margin-top:12px;">
+            <div>
+              <label for="client-fee">Mensalidade (R$)</label>
+              <input type="text" id="client-fee" value="35.00" placeholder="Ex: 35.00" />
+            </div>
+            <div>
+              <label for="client-due">Vencimento (30 dias padrão)</label>
+              <input type="date" id="client-due" />
             </div>
           </div>
           <div style="margin-top:12px;">
@@ -256,20 +266,34 @@
       loadItems();
     };
 
-    function buildWhatsAppUrl(username, code) {
+    function defaultDueDate(days = 30) {
+      const d = new Date(Date.now() + days * 86400000);
+      return d.toISOString().slice(0, 10);
+    }
+
+    function formatDateBR(iso) {
+      if (!iso || !iso.includes("-")) return iso || "-";
+      const [y, m, d] = iso.split("-");
+      return `${d}/${m}/${y}`;
+    }
+
+    function buildWhatsAppUrl(username, code, fee, dueDate) {
       const siteUrl = window.location.origin + "/";
-      const msg = `🎬 *Seu acesso ao TOP-CINE está pronto!*\n\n🔗 *Link:* ${siteUrl}\n👤 *Login:* ${username}\n🔑 *Código:* ${code}`;
+      const msg = `🎬 *Seu acesso ao TOP-CINE está pronto!*\n\n🔗 *Link:* ${siteUrl}\n👤 *Login:* ${username}\n🔑 *Código:* ${code}\n💰 *Mensalidade:* R$ ${fee || "35.00"}\n📅 *Vencimento:* ${formatDateBR(dueDate)}`;
       return "https://wa.me/?text=" + encodeURIComponent(msg);
     }
 
-    function copyAccessText(username, code) {
+    function copyAccessText(username, code, fee, dueDate) {
       const siteUrl = window.location.origin + "/";
-      const msg = `🎬 Seu acesso ao TOP-CINE está pronto!\nLink: ${siteUrl}\nLogin: ${username}\nCódigo: ${code}`;
+      const msg = `🎬 Seu acesso ao TOP-CINE está pronto!\nLink: ${siteUrl}\nLogin: ${username}\nCódigo: ${code}\nMensalidade: R$ ${fee || "35.00"}\nVencimento: ${formatDateBR(dueDate)}`;
       navigator.clipboard?.writeText(msg).then(() => {
         clientMsg.className = "status-msg ok";
         clientMsg.textContent = `Dados de ${username} copiados!`;
       });
     }
+
+    const dueInput = document.getElementById("client-due");
+    if (dueInput) dueInput.value = defaultDueDate(30);
 
     async function loadClients() {
       const res = await fetch("/api/admin/clients", {
@@ -282,20 +306,42 @@
         clientsList.innerHTML = '<p class="hint">Nenhum cliente cadastrado ainda.</p>';
         return;
       }
-      clientsList.innerHTML = clients.map((c) => `
+      const todayIso = new Date().toISOString().slice(0, 10);
+      clientsList.innerHTML = clients.map((c) => {
+        const fee = c.monthlyFee || "35.00";
+        const due = c.dueDate || defaultDueDate(30);
+        const expired = due < todayIso;
+        const statusBadge = expired
+          ? '<span class="badge" style="background:rgba(229,9,20,.25);color:#ff6b72;">VENCIDO (BLOQUEADO)</span>'
+          : '<span class="badge" style="background:rgba(34,197,94,.18);color:#4ade80;border-color:rgba(34,197,94,.4);">ATIVO</span>';
+        return `
         <div class="item-row">
           <div class="item-info">
-            <div class="item-title">Login: <strong>${c.username}</strong> <span class="badge">ATIVO</span></div>
-            <div class="item-meta">Código: <strong>${c.code}</strong></div>
+            <div class="item-title">Login: <strong>${c.username}</strong> ${statusBadge}</div>
+            <div class="item-meta">Código: <strong>${c.code}</strong> · Mensalidade: <strong>R$ ${fee}</strong> · Vencimento: <strong>${formatDateBR(due)}</strong></div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <a class="btn btn-primary" style="background:#25D366;color:#0b0d14;padding:7px 12px;font-size:.82rem;" href="${buildWhatsAppUrl(c.username, c.code)}" target="_blank" rel="noopener">📲 WhatsApp</a>
-            <button class="btn btn-ghost" style="padding:7px 12px;font-size:.82rem;" onclick="copyAccessText('${c.username}','${c.code}')">📋 Copiar</button>
+            <button class="btn btn-ghost" style="padding:7px 12px;font-size:.82rem;" onclick="renewClient('${c.username}','${c.code}','${fee}')">🔄 Renovar +30d</button>
+            <a class="btn btn-primary" style="background:#25D366;color:#0b0d14;padding:7px 12px;font-size:.82rem;" href="${buildWhatsAppUrl(c.username, c.code, fee, due)}" target="_blank" rel="noopener">📲 WhatsApp</a>
+            <button class="btn btn-ghost" style="padding:7px 12px;font-size:.82rem;" onclick="copyAccessText('${c.username}','${c.code}','${fee}','${due}')">📋 Copiar</button>
             <button class="btn btn-danger" onclick="deleteClient('${c.id}')">Remover</button>
           </div>
         </div>
-      `).join("");
+      `;
+      }).join("");
     }
+
+    window.renewClient = async (username, code, fee) => {
+      const nextDue = defaultDueDate(30);
+      await fetch("/api/admin/clients", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({ username, code, monthlyFee: fee, dueDate: nextDue })
+      });
+      clientMsg.className = "status-msg ok";
+      clientMsg.textContent = `Acesso de ${username} renovado por +30 dias até ${formatDateBR(nextDue)}!`;
+      loadClients();
+    };
 
     window.deleteClient = async (id) => {
       if (!confirm("Remover acesso deste cliente?")) return;
@@ -315,10 +361,12 @@
       clientMsg.textContent = "";
       const username = document.getElementById("client-username").value.trim();
       const code = document.getElementById("client-code").value.trim();
+      const monthlyFee = document.getElementById("client-fee").value.trim() || "35.00";
+      const dueDate = document.getElementById("client-due").value || defaultDueDate(30);
       const res = await fetch("/api/admin/clients", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-        body: JSON.stringify({ username, code })
+        body: JSON.stringify({ username, code, monthlyFee, dueDate })
       });
       const data = await res.json();
       if (!res.ok) {
@@ -327,8 +375,10 @@
         return;
       }
       clientMsg.className = "status-msg ok";
-      clientMsg.innerHTML = `Acesso salvo! Login: <strong>${username}</strong> | Código: <strong>${code}</strong> — <a href="${buildWhatsAppUrl(username, code)}" target="_blank" rel="noopener" style="color:#25D366;text-decoration:underline;font-weight:700;">📲 Enviar agora no WhatsApp</a>`;
+      clientMsg.innerHTML = `Acesso salvo! Login: <strong>${username}</strong> | Código: <strong>${code}</strong> | Vence: <strong>${formatDateBR(dueDate)}</strong> — <a href="${buildWhatsAppUrl(username, code, monthlyFee, dueDate)}" target="_blank" rel="noopener" style="color:#25D366;text-decoration:underline;font-weight:700;">📲 Enviar no WhatsApp</a>`;
       document.getElementById("client-form").reset();
+      document.getElementById("client-fee").value = monthlyFee;
+      document.getElementById("client-due").value = defaultDueDate(30);
       loadClients();
     });
 

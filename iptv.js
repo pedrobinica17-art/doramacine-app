@@ -1231,8 +1231,10 @@
       });
     });
 
-    // Atalhos de teclado estilo Smart TV (PageUp/PageDown para trocar canal, M mudo, F tela cheia)
+    // Atalhos de teclado estilo Smart TV (apenas quando a aba de Canais ao Vivo está visível)
     document.addEventListener("keydown", (e) => {
+      const iptvView = document.getElementById("iptv-view");
+      if (!iptvView || iptvView.classList.contains("hidden")) return;
       if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
       if (e.key === "PageDown" || (e.key === "ArrowDown" && e.altKey)) {
         e.preventDefault();
@@ -1296,8 +1298,4 @@
   }
 
   window.IPTVApp = { activate, deactivate, getVodCatalog, fetchXtreamSeriesSeasons };
-
-  document.addEventListener("DOMContentLoaded", () => {
-    activate();
-  });
 })();

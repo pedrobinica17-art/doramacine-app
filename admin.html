@@ -256,6 +256,21 @@
       loadItems();
     };
 
+    function buildWhatsAppUrl(username, code) {
+      const siteUrl = window.location.origin + "/";
+      const msg = `🎬 *Seu acesso ao TOP-CINE está pronto!*\n\n🔗 *Link:* ${siteUrl}\n👤 *Login:* ${username}\n🔑 *Código:* ${code}`;
+      return "https://wa.me/?text=" + encodeURIComponent(msg);
+    }
+
+    function copyAccessText(username, code) {
+      const siteUrl = window.location.origin + "/";
+      const msg = `🎬 Seu acesso ao TOP-CINE está pronto!\nLink: ${siteUrl}\nLogin: ${username}\nCódigo: ${code}`;
+      navigator.clipboard?.writeText(msg).then(() => {
+        clientMsg.className = "status-msg ok";
+        clientMsg.textContent = `Dados de ${username} copiados!`;
+      });
+    }
+
     async function loadClients() {
       const res = await fetch("/api/admin/clients", {
         headers: { Authorization: "Bearer " + token }
@@ -273,7 +288,9 @@
             <div class="item-title">Login: <strong>${c.username}</strong> <span class="badge">ATIVO</span></div>
             <div class="item-meta">Código: <strong>${c.code}</strong></div>
           </div>
-          <div style="display:flex;gap:8px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a class="btn btn-primary" style="background:#25D366;color:#0b0d14;padding:7px 12px;font-size:.82rem;" href="${buildWhatsAppUrl(c.username, c.code)}" target="_blank" rel="noopener">📲 WhatsApp</a>
+            <button class="btn btn-ghost" style="padding:7px 12px;font-size:.82rem;" onclick="copyAccessText('${c.username}','${c.code}')">📋 Copiar</button>
             <button class="btn btn-danger" onclick="deleteClient('${c.id}')">Remover</button>
           </div>
         </div>
@@ -310,7 +327,7 @@
         return;
       }
       clientMsg.className = "status-msg ok";
-      clientMsg.textContent = `Acesso salvo! Envie ao cliente -> Login: ${username} | Código: ${code}`;
+      clientMsg.innerHTML = `Acesso salvo! Login: <strong>${username}</strong> | Código: <strong>${code}</strong> — <a href="${buildWhatsAppUrl(username, code)}" target="_blank" rel="noopener" style="color:#25D366;text-decoration:underline;font-weight:700;">📲 Enviar agora no WhatsApp</a>`;
       document.getElementById("client-form").reset();
       loadClients();
     });

@@ -78,10 +78,6 @@
     continueRow: document.getElementById("continue-watching-row"),
     clearHistoryBtn: document.getElementById("clear-history-btn"),
     freeMoviesRow: document.getElementById("free-movies-row"),
-    localVideosShelf: document.getElementById("local-videos-shelf"),
-    localVideosRow: document.getElementById("local-videos-row"),
-    openLocalFileBtn: document.getElementById("open-local-file-btn"),
-    refreshLocalBtn: document.getElementById("refresh-local-btn"),
     trendingRow: document.getElementById("trending-row"),
     doramasRow: document.getElementById("doramas-row"),
     filmesRow: document.getElementById("filmes-row"),
@@ -414,14 +410,7 @@
   }
 
   function renderLocalShelf() {
-    if (!state.localVideos.length) {
-      els.localVideosRow.innerHTML = `
-        <div class="empty-state" style="min-width:100%;padding:26px;">
-          <p style="margin:0 0 12px;">Coloque seus arquivos <strong>.mp4</strong> ou <strong>.webm</strong> na pasta <code>H:\\doramacine-app\\videos</code> ou clique em <strong>"+ Abrir vídeo do PC"</strong> para assistir agora.</p>
-        </div>`;
-      return;
-    }
-    renderShelf(els.localVideosRow, state.localVideos);
+    // Seção Meus Vídeos removida conforme solicitado
   }
 
   function renderContinueWatching() {
@@ -448,7 +437,6 @@
 
       renderContinueWatching();
       renderShelf(els.freeMoviesRow, sortItems(CATALOG.filter((m) => Boolean(m.videoUrl))));
-      renderLocalShelf();
       renderShelf(els.trendingRow, sortItems(CATALOG).slice(0, 10));
       renderShelf(els.doramasRow, sortItems(CATALOG.filter((m) => m.type === "dorama")));
       renderShelf(els.filmesRow, sortItems(CATALOG.filter((m) => m.type === "filme")));
@@ -761,14 +749,14 @@
       showToast("Histórico de reprodução limpo");
     };
 
-    els.openLocalFileBtn.onclick = () => els.localFileInput.click();
+    if (els.openLocalFileBtn) els.openLocalFileBtn.onclick = () => els.localFileInput.click();
     els.playerPickFileBtn.onclick = () => els.localFileInput.click();
     els.localFileInput.onchange = (e) => {
       const file = e.target.files?.[0];
       if (file) playPickedFile(file);
       e.target.value = "";
     };
-    els.refreshLocalBtn.onclick = () => fetchLocalVideos(true);
+    if (els.refreshLocalBtn) els.refreshLocalBtn.onclick = () => fetchLocalVideos(true);
 
     els.playM3uUrlBtn.onclick = () => {
       const url = els.m3uUrlInput.value.trim();
